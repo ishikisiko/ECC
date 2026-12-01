@@ -1,5 +1,11 @@
 import { action, el, printable, renderTimeline } from './render.js';
 import { renderApprovals } from './approvals.js';
+import { createModelPicker, normalizeModelSelection } from './model-picker.js';
+import { createDraftControls, deriveDraftTitle } from './draft-controls.js';
+import {
+  draftHasInput, readSessionDrafts, readSessionPreferences, removeSessionDraft,
+  writeSessionDraft, writeSessionDraftFiles, writeSessionPreferences,
+} from './session-drafts.js';
 
 const $ = id => document.getElementById(id);
 const conversationPath = location.pathname === '/classic-sessions' ? '/classic-sessions' : '/sessions';
@@ -7,8 +13,13 @@ const state = {
   csrf: '',
   projects: [],
   models: [],
+  modelDefaults: {},
   threads: [],
   selected: null,
+  draft: null,
+  drafts: new Map(),
+  preferences: readSessionPreferences(),
+  pendingSettings: null,
   snapshot: null,
   turns: [],
   nextCursor: null,
@@ -23,11 +34,16 @@ const state = {
   selectionGeneration: 0,
   completeHistory: new Set()
 };
-const effortLabels = { none: '无', minimal: '最低', low: '低', medium: '中', high: '高', xhigh: '很高', max: '最高', ultra: '极高' };
 const draftKey = id => `ecc-draft-${id}`;
 const draftMetaKey = id => `ecc-draft-request-${id}`;
 let textDialogResolve;
-let branchGeneration = 0;
+const modelPicker = createModelPicker($('composer-model'), { onChange: run(saveSettings) });
+const launchControls = createDraftControls({
+  projectHost: $('draft-project'),
+  workspaceHost: $('draft-workspace'),
+  loadBranches: projectId => api(`/api/remote/projects/${encodeURIComponent(projectId)}/branches`),
+  onChange: updateLaunchContext,
+});
 
 function notice(message = '') {
   $('notice').textContent = message;
@@ -53,7 +69,11 @@ async function api(path, body) {
     throw new Error('登录已过期，正在返回登录页面。');
   }
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error?.message || data.error || data.message || `请求失败（${response.status}）`);
+  if (!response.ok) {
+    throw Object.assign(new Error(data.error?.message || data.error || data.message || `请求失败（${response.status}）`), {
+      status: response.status, code: data.code,
+    });
+  }
   return data;
 }
 
@@ -78,26 +98,25 @@ function option(value, text) {
   return node;
 }
 
-function modelOptions(select, selected) {
-  select.replaceChildren(option('', '使用默认模型'));
-  for (const model of state.models) select.append(option(model.model || model.id, model.displayName || model.model || model.id));
-  if (selected && ![...select.options].some(item => item.value === selected)) select.append(option(selected, selected));
-  select.value = selected || '';
-}
-
-function effortOptions(modelSelect, select, selected) {
-  const model = state.models.find(item => item.model === modelSelect.value || item.id === modelSelect.value) || state.models.find(item => item.isDefault);
-  select.replaceChildren(option('', '使用默认强度'));
-  for (const item of model?.supportedReasoningEfforts || []) {
-    const effort = typeof item === 'string' ? item : item.reasoningEffort;
-    if (effort) select.append(option(effort, effortLabels[effort] || effort));
-  }
-  if (selected && ![...select.options].some(item => item.value === selected)) select.append(option(selected, effortLabels[selected] || selected));
-  select.value = selected || '';
-}
-
 function projectName(id) {
   return state.projects.find(project => project.id === id)?.name || '项目';
+}
+
+function renderDrafts() {
+  const drafts = [...state.drafts.values()].filter(draft =>
+    state.projects.some(project => project.id === draft.projectId) &&
+    (draft === state.draft || draftHasInput(draft)),
+  );
+  const list = $('draft-list');
+  list.hidden = drafts.length === 0;
+  list.replaceChildren(...drafts.map(draft => {
+    const button = action('', () => openDraft(draft), 'thread-button');
+    button.dataset.draftId = draft.id;
+    if (draft === state.draft) button.setAttribute('aria-current', 'page');
+    button.append(el('span', 'name', deriveDraftTitle(draft.text, draft.attachments)));
+    button.append(el('span', 'meta', `草稿 · ${projectName(draft.projectId)}`));
+    return button;
+  }));
 }
 
 function dateLabel(value) {
@@ -150,6 +169,7 @@ function renderThreads() {
   if (!threads.length) fragment.append(el('p', 'no-results', query ? '没有找到匹配的会话。' : archived ? '这里没有已归档的会话。' : '还没有会话，可以从上方新建。'));
   $('thread-list').replaceChildren(fragment);
   $('thread-count').textContent = threads.length;
+  renderDrafts();
 }
 
 function upsertThread(thread) {
@@ -223,14 +243,13 @@ function applySnapshot(snapshot, full = true) {
   $('pin').setAttribute('aria-pressed', String(Boolean(snapshot.thread.pinned)));
   $('archive').textContent = snapshot.thread.archived ? '恢复归档会话' : '归档会话';
   $('message').disabled = Boolean(snapshot.thread.archived);
-  $('send').disabled = state.sending || Boolean(snapshot.thread.archived);
   $('sandbox-label').textContent = snapshot.thread.sandbox === 'read-only' ? '当前权限为只读分析。' : '当前允许修改项目文件。';
-  if (document.activeElement !== $('model') && document.activeElement !== $('effort') && document.activeElement !== $('mode')) {
-    modelOptions($('model'), snapshot.thread.model);
-    effortOptions($('model'), $('effort'), snapshot.thread.effort);
-    $('mode').value = snapshot.thread.mode || 'default';
-    if (document.activeElement !== $('sandbox')) $('sandbox').value = snapshot.thread.sandbox || 'workspace-write';
+  if (!modelPicker.isOpen() && !state.pendingSettings) {
+    modelPicker.setSelection({ ...snapshot.thread, serviceTier: snapshot.thread.serviceTier ?? null });
   }
+  if (document.activeElement !== $('mode')) $('mode').value = snapshot.thread.mode || 'default';
+  if (document.activeElement !== $('sandbox')) $('sandbox').value = snapshot.thread.sandbox || 'workspace-write';
+  syncComposer();
   renderTimeline($('timeline'), state.turns);
   const busy = activeTurn(state.snapshot);
   $('working').hidden = !busy;
@@ -292,22 +311,56 @@ function subscribe(id, generation) {
   };
 }
 
-async function selectThread(id) {
-  if (state.selected === id && state.snapshot) return;
+function resetConversation(id, draft = null) {
   saveDraft();
   state.source?.close();
+  state.source = null;
+  modelPicker.close();
+  launchControls.close();
   state.selected = id;
+  state.draft = draft;
   state.snapshot = null;
+  state.pendingSettings = null;
   state.turns = [];
   state.completeHistory.clear();
   state.nextCursor = null;
-  state.attachments = [];
-  state.sendId = null;
-  state.selectedSkills = new Set();
+  state.attachments = draft?.attachments || [];
+  state.sendId = draft?.sendId || null;
+  state.skills = [];
+  state.selectedSkills = new Set(draft?.skills || []);
   state.selectionGeneration += 1;
+  $('message').value = draft?.text || '';
+  showSidebar(false);
+  showInspector(false);
+  $('empty-state').hidden = true;
+  $('conversation').hidden = false;
+  $('conversation').classList.toggle('is-draft', Boolean(draft));
+  $('draft-hero').hidden = !draft;
+  $('draft-context').hidden = !draft;
+  $('timeline-scroll').hidden = Boolean(draft);
+  $('details-toggle').disabled = Boolean(draft);
+  $('delivery').value = 'queue';
+  $('delivery').hidden = Boolean(draft);
+  $('message').disabled = false;
+  $('timeline').replaceChildren();
+  $('approval-list').replaceChildren();
+  delete $('approval-list').dataset.signature;
+  $('queue-section').hidden = true;
+  $('skill-selection').hidden = true;
+  $('working').hidden = true;
+  $('interrupt').hidden = true;
+  $('older-history').hidden = true;
+  if (!draft) launchControls.setDraft(null);
+  renderAttachments();
+  renderThreads();
+  syncComposer();
+}
+
+async function selectThread(id) {
+  if (state.selected === id && state.snapshot) return;
+  resetConversation(id);
   const generation = state.selectionGeneration;
   history.replaceState(null, '', conversationPath + '#' + encodeURIComponent(id));
-  showSidebar(false);
   try {
     $('message').value = localStorage.getItem(draftKey(id)) || '';
     const meta = JSON.parse(localStorage.getItem(draftMetaKey(id)) || 'null');
@@ -315,21 +368,100 @@ async function selectThread(id) {
   } catch {
     $('message').value = '';
   }
-  $('empty-state').hidden = true;
-  $('conversation').hidden = false;
-  $('timeline').replaceChildren();
-  $('approval-list').replaceChildren();
-  delete $('approval-list').dataset.signature;
-  $('queue-section').hidden = true;
-  $('skill-selection').hidden = true;
-  renderAttachments();
-  renderThreads();
   connection('connecting', '正在读取');
   const snapshot = await api(threadPath('', id));
   if (generation !== state.selectionGeneration) return;
   applySnapshot(snapshot);
   $('timeline-scroll').scrollTop = $('timeline-scroll').scrollHeight;
   subscribe(id, generation);
+}
+
+function syncComposer() {
+  const draft = state.draft;
+  const locked = state.sending || Boolean(draft?.launch);
+  const archived = Boolean(state.snapshot?.thread?.archived);
+  const hasInput = $('message').value.trim() || state.attachments.length || state.selectedSkills.size;
+  $('send').disabled = !hasInput || state.sending || archived || (draft ? !draft.launch && !launchControls.ready() : !state.snapshot);
+  $('message').readOnly = state.sending;
+  $('new-thread').disabled = state.sending || !state.projects.length;
+  modelPicker.setDisabled(state.sending || archived || Boolean(draft?.launch));
+  launchControls.setDisabled(locked);
+  $('draft-mode').disabled = locked;
+  $('draft-sandbox').disabled = locked;
+}
+
+function rememberSelection(projectId, selection) {
+  state.preferences.lastProjectId = projectId;
+  state.preferences.models = { ...state.preferences.models, [projectId]: selection };
+  writeSessionPreferences(state.preferences);
+}
+
+function preferredModelSelection(projectId) {
+  const active = state.snapshot?.thread;
+  const saved = active?.projectId === projectId ? active : state.preferences.models?.[projectId];
+  return normalizeModelSelection(state.models, {
+    model: saved?.model ?? state.modelDefaults.model,
+    effort: saved?.effort ?? state.modelDefaults.effort,
+    serviceTier: saved?.serviceTier ?? state.modelDefaults.serviceTier,
+  });
+}
+
+function startDraft() {
+  if (state.sending || !state.projects.length) return;
+  saveDraft();
+  const candidates = [
+    $('project-filter').value, state.draft?.projectId, state.snapshot?.thread?.projectId,
+    state.preferences.lastProjectId,
+  ];
+  const projectId = candidates.find(id => state.projects.some(project => project.id === id)) || state.projects[0].id;
+  const empty = [...state.drafts.values()].find(draft => draft.projectId === projectId && !draftHasInput(draft));
+  const draft = empty || {
+    id: crypto.randomUUID(), projectId, workspace: 'project', baseBranch: null, text: '',
+    attachments: [], skills: [], mode: 'default', sandbox: 'workspace-write', ...preferredModelSelection(projectId),
+  };
+  state.drafts.set(draft.id, draft);
+  openDraft(draft);
+}
+
+function openDraft(draft) {
+  if (state.draft === draft) {
+    $('message').focus();
+    return;
+  }
+  resetConversation(null, draft);
+  const settings = draft.launch || draft;
+  modelPicker.setSelection(settings);
+  $('draft-mode').value = settings.mode || 'default';
+  $('draft-sandbox').value = settings.sandbox || 'workspace-write';
+  $('message').value = draft.text;
+  launchControls.setDraft(draft);
+  $('thread-title').textContent = '新建会话';
+  $('thread-project').textContent = projectName(draft.projectId);
+  history.replaceState(null, '', conversationPath + '#draft/' + draft.id);
+  rememberSelection(draft.projectId, modelPicker.getSelection());
+  saveDraft();
+  syncComposer();
+  if (!matchMedia('(pointer: coarse)').matches) $('message').focus();
+}
+
+function updateLaunchContext(context) {
+  const draft = state.draft;
+  if (!draft || draft.launch) return;
+  const projectChanged = context.projectId !== draft.projectId;
+  Object.assign(draft, context);
+  if (projectChanged) {
+    modelPicker.setSelection(preferredModelSelection(draft.projectId));
+    state.skills = [];
+    state.selectedSkills.clear();
+    $('skill-selection').hidden = true;
+    state.sendId = null;
+    $('thread-project').textContent = projectName(draft.projectId);
+    launchControls.setDraft(draft);
+  }
+  rememberSelection(draft.projectId, modelPicker.getSelection());
+  saveDraft();
+  renderDrafts();
+  syncComposer();
 }
 
 async function refreshCurrent() {
@@ -339,6 +471,14 @@ async function refreshCurrent() {
 }
 
 function saveDraft() {
+  if (state.draft) {
+    state.draft.text = $('message').value;
+    state.draft.sendId = state.sendId;
+    state.draft.attachments = state.attachments;
+    state.draft.skills = [...state.selectedSkills];
+    writeSessionDraft(state.draft);
+    return;
+  }
   if (!state.selected) return;
   const value = $('message').value;
   try {
@@ -351,17 +491,30 @@ function saveDraft() {
   }
 }
 
+async function saveDraftFiles() {
+  const draft = state.draft;
+  if (!draft) return;
+  const stored = await writeSessionDraftFiles(draft);
+  if (!stored && draft === state.draft && draft.attachments.length) {
+    notice('浏览器未能保存草稿附件。刷新页面后需要重新添加这些文件。');
+  }
+}
+
 function renderAttachments() {
   $('attachment-list').replaceChildren(
     ...state.attachments.map((attachment, index) => {
       const chip = el('div', 'attachment-chip');
       chip.append(
         el('span', '', attachment.name),
-        action('×', () => {
+        action('×', run(async () => {
           state.attachments = state.attachments.filter((_, itemIndex) => itemIndex !== index);
           state.sendId = null;
+          saveDraft();
           renderAttachments();
-        })
+          if (state.draft) renderDrafts();
+          syncComposer();
+          await saveDraftFiles();
+        }))
       );
       chip.lastChild.setAttribute('aria-label', `移除附件 ${attachment.name}`);
       return chip;
@@ -370,6 +523,7 @@ function renderAttachments() {
 }
 
 async function addFiles(files) {
+  const generation = state.selectionGeneration;
   const all = [...files];
   if (state.attachments.length + all.length > 4) throw new Error('每条消息最多添加 4 个附件。');
   let total = state.attachments.reduce((sum, attachment) => sum + attachment.size, 0);
@@ -389,34 +543,102 @@ async function addFiles(files) {
         })
     )
   );
+  if (generation !== state.selectionGeneration) return;
   state.attachments = [...state.attachments, ...additions];
   state.sendId = null;
+  saveDraft();
+  await saveDraftFiles();
+  if (generation !== state.selectionGeneration) return;
   renderAttachments();
+  if (state.draft) renderDrafts();
+  syncComposer();
+}
+
+function composerSettings() {
+  const { serviceTier, ...model } = modelPicker.getSelection();
+  return {
+    ...model,
+    ...(serviceTier !== null || Object.hasOwn(state.snapshot?.thread || {}, 'serviceTier') ? { serviceTier } : {}),
+    mode: $(state.draft ? 'draft-mode' : 'mode').value,
+    sandbox: $(state.draft ? 'draft-sandbox' : 'sandbox').value,
+  };
+}
+
+async function createDraftThread(draft, settings, message) {
+  if (draft.threadId) return draft.threadId;
+  if (!draft.launch) {
+    draft.launch = {
+      ...launchControls.getSelection(),
+      ...settings,
+      name: deriveDraftTitle(message.text, message.attachments),
+      creationId: draft.id,
+    };
+    writeSessionDraft(draft);
+  }
+  try {
+    const result = await api('/api/remote/threads', draft.launch);
+    draft.threadId = result.thread.id;
+    writeSessionDraft(draft);
+    upsertThread(result.thread);
+    return draft.threadId;
+  } catch (error) {
+    if (error.code === 'thread_creation_retryable' || [400, 403, 404, 422].includes(error.status)) {
+      draft.launch = null;
+      writeSessionDraft(draft);
+    }
+    throw error;
+  }
 }
 
 async function sendMessage(event) {
   event.preventDefault();
-  if (state.sending) return;
+  if (state.sending || $('send').disabled) return;
   const text = $('message').value.trim();
-  if (!text && !state.attachments.length && !state.selectedSkills.size) return;
+  if (text === '/model' && !state.attachments.length && !state.selectedSkills.size) {
+    $('message').value = '';
+    state.sendId = null;
+    saveDraft();
+    syncComposer();
+    modelPicker.open();
+    return;
+  }
+  const draft = state.draft;
   const id = state.selected;
+  const settings = draft?.launch || composerSettings();
+  notice();
   state.sendId ||= crypto.randomUUID();
   saveDraft();
   state.sending = true;
-  $('message').readOnly = true;
-  $('send').disabled = true;
-  $('send').textContent = '发送中';
+  syncComposer();
+  $('send').textContent = '…';
+  $('send').setAttribute('aria-label', '发送中');
   const body = {
     id: state.sendId,
     text,
-    delivery: $('delivery').value,
-    model: $('model').value || undefined,
-    effort: $('effort').value || undefined,
-    mode: $('mode').value,
+    delivery: draft ? 'queue' : $('delivery').value,
+    model: settings.model,
+    effort: settings.effort,
+    serviceTier: settings.serviceTier,
+    mode: settings.mode,
+    sandbox: settings.sandbox,
     attachments: state.attachments.map(({ name, mime, data }) => ({ name, mime, data })),
     skills: [...state.selectedSkills]
   };
   try {
+    if (draft) {
+      const threadId = await createDraftThread(draft, settings, body);
+      await api(threadPath('/message', threadId), body);
+      state.drafts.delete(draft.id);
+      removeSessionDraft(draft);
+      if (state.draft === draft) {
+        state.draft = null;
+        notice();
+        await selectThread(threadId);
+      } else {
+        renderDrafts();
+      }
+      return;
+    }
     await api(threadPath('/message', id), body);
     if (id === state.selected) {
       $('message').value = '';
@@ -432,9 +654,9 @@ async function sendMessage(event) {
     }
   } finally {
     state.sending = false;
-    $('message').readOnly = false;
-    $('send').disabled = Boolean(state.snapshot?.thread?.archived);
-    $('send').textContent = '发送';
+    $('send').textContent = '↑';
+    $('send').setAttribute('aria-label', '发送消息');
+    syncComposer();
   }
 }
 
@@ -478,6 +700,9 @@ function renderSkills() {
     checkbox.addEventListener('change', () => {
       if (checkbox.checked) state.selectedSkills.add(skill.name);
       else state.selectedSkills.delete(skill.name);
+      state.sendId = null;
+      saveDraft();
+      syncComposer();
       state.sendId = null;
     });
     const description = el('span', '', skill.name);
@@ -536,9 +761,39 @@ function syncBackdrop() {
   $('pane-backdrop').hidden = !($('workspace').classList.contains('show-sidebar') || !$('inspector').hidden);
 }
 async function saveSettings() {
-  if (!state.selected) return;
-  const result = await api(threadPath('/settings'), { model: $('model').value || undefined, effort: $('effort').value || undefined, mode: $('mode').value, sandbox: $('sandbox').value });
-  if (result.thread) upsertThread(result.thread);
+  const settings = composerSettings();
+  if (state.draft) {
+    if (state.draft.launch) return;
+    Object.assign(state.draft, settings);
+    rememberSelection(state.draft.projectId, modelPicker.getSelection());
+    saveDraft();
+    return;
+  }
+  const id = state.selected;
+  if (!id || !state.snapshot) return;
+  const request = {};
+  state.pendingSettings = request;
+  try {
+    const result = await api(threadPath('/settings', id), settings);
+    if (result.thread) upsertThread(result.thread);
+    if (state.selected === id && state.pendingSettings === request && result.thread) {
+      state.snapshot = { ...state.snapshot, thread: result.thread };
+      rememberSelection(result.thread.projectId, modelPicker.getSelection());
+    }
+  } finally {
+    if (state.pendingSettings === request) state.pendingSettings = null;
+  }
+}
+
+async function restoreConversation() {
+  let locationId;
+  try { locationId = decodeURIComponent(location.hash.slice(1)); } catch { return; }
+  if (locationId.startsWith('draft/')) {
+    const draft = state.drafts.get(locationId.slice(6));
+    if (draft && state.projects.some(project => project.id === draft.projectId)) openDraft(draft);
+  } else if (state.threads.some(thread => thread.id === locationId) && locationId !== state.selected) {
+    await selectThread(locationId);
+  }
 }
 
 async function bootstrap() {
@@ -546,87 +801,21 @@ async function bootstrap() {
   state.csrf = data.csrf;
   state.projects = data.projects || [];
   state.models = data.models || [];
+  state.modelDefaults = data.modelDefaults || {};
   state.threads = data.threads || [];
   const filter = $('project-filter').value;
   $('project-filter').replaceChildren(option('', '全部项目'), ...state.projects.map(project => option(project.id, project.name)));
   $('project-filter').value = filter;
-  $('new-project').replaceChildren(...state.projects.map(project => option(project.id, project.name)));
-  modelOptions($('new-model'));
-  effortOptions($('new-model'), $('new-effort'));
+  modelPicker.setModels(state.models, state.modelDefaults);
+  launchControls.setProjects(state.projects);
   renderThreads();
+  syncComposer();
   connection(data.engine === 'ready' ? 'ready' : 'offline');
-  const id = decodeURIComponent(location.hash.slice(1));
-  if (id && state.threads.some(thread => thread.id === id) && id !== state.selected) await selectThread(id);
-}
-
-function showWorkspaceOptions() {
-  const worktree = $('new-workspace').value === 'worktree';
-  $('base-branch-field').hidden = !worktree;
-  $('new-base-branch').required = worktree;
-}
-
-async function loadBranches() {
-  const generation = ++branchGeneration;
-  const projectId = $('new-project').value;
-  const worktreeOption = $('new-workspace').querySelector('[value="worktree"]');
-  worktreeOption.disabled = true;
-  $('create-thread').disabled = $('new-workspace').value === 'worktree';
-  $('new-base-branch').replaceChildren();
-  $('workspace-status').textContent = '正在检查项目分支…';
-  try {
-    const result = await api(`/api/remote/projects/${encodeURIComponent(projectId)}/branches`);
-    if (generation !== branchGeneration) return;
-    worktreeOption.disabled = !result.available;
-    $('new-base-branch').replaceChildren(...(result.branches || []).map(branch => option(branch, branch)));
-    if (result.current) $('new-base-branch').value = result.current;
-    if (!result.available) $('new-workspace').value = 'project';
-    $('workspace-status').textContent = result.available ? '' : '此项目当前可使用项目原目录。';
-    showWorkspaceOptions();
-  } catch (error) {
-    if (generation !== branchGeneration) return;
-    $('new-workspace').value = 'project';
-    $('workspace-status').textContent = error.message;
-    showWorkspaceOptions();
-  } finally {
-    if (generation === branchGeneration) $('create-thread').disabled = false;
-  }
+  await restoreConversation();
 }
 
 function setupEvents() {
-  for (const id of ['new-thread', 'empty-new-thread'])
-    $(id).addEventListener('click', () => {
-      if ($('project-filter').value) $('new-project').value = $('project-filter').value;
-      $('new-dialog').showModal();
-      loadBranches();
-    });
-  $('new-project').addEventListener('change', loadBranches);
-  $('new-workspace').addEventListener('change', showWorkspaceOptions);
-  $('cancel-new').addEventListener('click', () => $('new-dialog').close());
-  $('new-form').addEventListener(
-    'submit',
-    run(async event => {
-      event.preventDefault();
-      $('create-thread').disabled = true;
-      try {
-        const result = await api('/api/remote/threads', {
-          projectId: $('new-project').value,
-          name: $('new-name').value.trim() || undefined,
-          model: $('new-model').value || undefined,
-          effort: $('new-effort').value || undefined,
-          sandbox: $('new-sandbox').value,
-          mode: $('new-mode').value,
-          workspace: $('new-workspace').value,
-          baseBranch: $('new-workspace').value === 'worktree' ? $('new-base-branch').value : undefined
-        });
-        upsertThread(result.thread);
-        $('new-dialog').close();
-        $('new-name').value = '';
-        await selectThread(result.thread.id);
-      } finally {
-        $('create-thread').disabled = false;
-      }
-    })
-  );
+  for (const id of ['new-thread', 'empty-new-thread']) $(id).addEventListener('click', startDraft);
   for (const id of ['project-filter', 'show-archived']) $(id).addEventListener('change', renderThreads);
   $('thread-search').addEventListener('input', renderThreads);
   $('refresh-threads').addEventListener('click', run(bootstrap));
@@ -635,6 +824,23 @@ function setupEvents() {
   $('pane-backdrop').addEventListener('click', () => { showSidebar(false); showInspector(false); });
   window.addEventListener('keydown', event => {
     if (document.querySelector('dialog[open]')) return;
+    const key = event.key.toLowerCase();
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.repeat && !event.isComposing) {
+      let shortcut;
+      if (key === 'n' && !event.shiftKey) shortcut = startDraft;
+      if (event.shiftKey && (state.selected || state.draft)) {
+        if (key === 'm') shortcut = () => modelPicker.isOpen() ? modelPicker.close() : modelPicker.open();
+        if (key === 'e') shortcut = () => modelPicker.focusEffort();
+        if (state.draft && key === 'x') shortcut = () => launchControls.openWorkspace();
+        if (state.draft && key === 'g') shortcut = () => launchControls.openBranch();
+      }
+      if (shortcut) {
+        event.preventDefault();
+        shortcut();
+        return;
+      }
+    }
+    if (modelPicker.isOpen() || launchControls.isOpen()) return;
     if (event.key === 'Escape') { showSidebar(false); showInspector(false); return; }
     const panel = matchMedia('(max-width: 760px)').matches && $('workspace').classList.contains('show-sidebar')
       ? $('sidebar') : matchMedia('(max-width: 1150px)').matches && !$('inspector').hidden ? $('inspector') : null;
@@ -648,25 +854,22 @@ function setupEvents() {
   });
   $('details-toggle').addEventListener('click', () => showInspector($('inspector').hidden));
   $('close-inspector').addEventListener('click', () => showInspector(false));
-  $('new-model').addEventListener('change', () => effortOptions($('new-model'), $('new-effort')));
-  $('model').addEventListener(
-    'change',
-    run(async () => {
-      effortOptions($('model'), $('effort'));
-      await saveSettings();
-    })
-  );
-  for (const id of ['effort', 'mode', 'sandbox']) $(id).addEventListener('change', run(saveSettings));
+  for (const id of ['mode', 'sandbox', 'draft-mode', 'draft-sandbox']) $(id).addEventListener('change', run(saveSettings));
   $('composer').addEventListener('submit', run(sendMessage));
   $('message').addEventListener('input', () => {
     state.sendId = null;
     saveDraft();
+    if (state.draft) renderDrafts();
+    syncComposer();
   });
   $('message').addEventListener('keydown', event => {
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-      event.preventDefault();
-      $('composer').requestSubmit();
-    }
+    if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.isComposing || event.keyCode === 229 || event.repeat) return;
+    const visualHeight = window.visualViewport?.height || innerHeight;
+    const softwareKeyboard = navigator.virtualKeyboard?.boundingRect.height ||
+      (matchMedia('(pointer: coarse)').matches && innerHeight - visualHeight > 100);
+    if (softwareKeyboard && !event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    $('composer').requestSubmit();
   });
   $('attachments').addEventListener(
     'change',
@@ -710,10 +913,14 @@ function setupEvents() {
     run(async () => {
       $('skill-selection').hidden = !$('skill-selection').hidden;
       if ($('skill-selection').hidden) return;
-      const projectId = state.snapshot.thread.projectId;
-      const threadId = state.selected;
-      const result = await api(`/api/remote/projects/${encodeURIComponent(projectId)}/skills?thread=${encodeURIComponent(threadId)}`);
-      if (state.selected !== threadId) return;
+      const draft = state.draft;
+      const projectId = draft?.projectId || state.snapshot?.thread?.projectId;
+      if (!projectId) return;
+      const threadId = draft?.threadId || state.selected;
+      const generation = state.selectionGeneration;
+      const suffix = threadId ? '?thread=' + encodeURIComponent(threadId) : '';
+      const result = await api(`/api/remote/projects/${encodeURIComponent(projectId)}/skills` + suffix);
+      if (state.selectionGeneration !== generation || (draft && draft.projectId !== projectId)) return;
       state.skills = result.skills || [];
       renderSkills();
     })
@@ -823,17 +1030,14 @@ function setupEvents() {
     })
   );
   window.addEventListener('beforeunload', saveDraft);
-  window.addEventListener(
-    'hashchange',
-    run(() => {
-      const id = decodeURIComponent(location.hash.slice(1));
-      if (id && state.threads.some(thread => thread.id === id)) return selectThread(id);
-    })
-  );
+  window.addEventListener('hashchange', run(restoreConversation));
 }
 
 setupEvents();
-bootstrap().catch(error => {
+readSessionDrafts().then(drafts => {
+  state.drafts = drafts;
+  return bootstrap();
+}).catch(error => {
   connection('offline');
   notice(error.message);
 });

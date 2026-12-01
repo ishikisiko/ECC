@@ -95,6 +95,10 @@ node scripts/remote-dashboard.js "$HOME/.config/ecc-remote/config.json"
 
 ## 会话与工作树存储
 
+点击「新建会话」先打开草稿。可以在标题里换项目，在输入框下方选择本地目录或新的工作树。工作树默认从项目的默认分支开始，也可以搜索并选择其他本地分支。发送首条消息时，ECC 创建会话和所选工作树，并根据消息或附件生成会话标题。浏览器会保存草稿和附件供刷新后继续编辑。
+
+输入框底部的模型菜单可搜索和收藏模型，在同一个菜单中设定思考强度和运行速度。新建草稿时优先使用该项目最近设置的模型，否则采用 Codex 的默认配置。可选档位由 Codex 返回的模型列表决定。该界面的交互参考了 T3Code 0.1.12 的模型菜单和会话草稿。[T3Code MIT 许可](../scripts/lib/remote-dashboard/T3-CODE-LICENSE.txt)
+
 ECC 会话存储在 `stateDir/remote.sqlite` 和 `codexHome`。新建隔离工作树位于 `stateDir/worktrees`，对应的 Git 分支与工作树由原项目登记。备份 ECC 会话时应包含这些工作树。
 
 从旧版升级时，可清理 ECC 配置中的 `t3` 和 `t3History`。T3Code 会话使用独立 T3Code 入口。曾由 ECC 内置实例创建的资料可从 `stateDir/t3-code` 恢复。

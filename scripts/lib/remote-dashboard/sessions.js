@@ -34,6 +34,7 @@ class RemoteSessions extends EventEmitter {
     this.requests = new Map();
     this.draining = new Map();
     this.mutations = new Map();
+    this.creating = new Map();
     this.closed = false;
     this.streamId = randomUUID();
     this.engine.on('notification', this.onNotification = msg => this.guard(() => this.notification(msg)));
@@ -169,18 +170,26 @@ class RemoteSessions extends EventEmitter {
 
   async bootstrap(csrf) {
     let models = [];
+    let modelDefaults = {};
     let ready = false;
     try {
       await this.start();
-      const result = await this.engine.call('model/list', { limit: 100 });
+      const [result, configResult] = await Promise.all([
+        this.engine.call('model/list', { limit: 100 }),
+        this.engine.call('config/read', { includeLayers: false }, { timeout: 3000 }).catch(() => null),
+      ]);
       models = result.data || [];
+      const config = configResult?.config;
+      if (config) {
+        modelDefaults = { model: config.model, effort: config.model_reasoning_effort, serviceTier: config.service_tier };
+      }
       ready = true;
     } catch (error) {
       this.reportError(error);
     }
     return {
       projects: [...this.config.projects.values()].map(({ id, name }) => ({ id, name })),
-      models, threads: this.state.threads().map(thread => ({ ...thread, active: Boolean(this.runtime.get(thread.id)?.active) })),
+      models, modelDefaults, threads: this.state.threads().map(thread => ({ ...thread, active: Boolean(this.runtime.get(thread.id)?.active) })),
       engine: ready ? 'ready' : 'offline', csrf,
     };
   }
@@ -195,25 +204,56 @@ class RemoteSessions extends EventEmitter {
 
   async create(body) {
     const project = this.project(body.projectId);
-    this.verifyProject(project);
     const options = selection(body);
     const name = title(body.name, '新会话');
-    await this.start();
-    const prepared = await prepareWorkspace(this.config, project, body);
+    const workspace = body.workspace ?? 'project';
+    if (!['project', 'worktree'].includes(workspace)) throw fail(400, '工作区类型无效。');
+    const baseBranch = workspace === 'worktree' ? body.baseBranch ?? null : null;
+    if (baseBranch !== null && (typeof baseBranch !== 'string' || baseBranch.length > 256)) throw fail(400, '基准分支无效。');
+    if (body.creationId == null) return this.createNew(body, project, options, name);
+    if (typeof body.creationId !== 'string' || !uuid.test(body.creationId)) throw fail(400, '会话创建编号无效。');
+    const creationId = body.creationId.toLowerCase();
+    const spec = JSON.stringify({ projectId: project.id, workspace, baseBranch, ...options });
+    const active = this.creating.get(creationId);
+    if (active) {
+      if (active.spec !== spec) throw fail(409, '该创建编号已用于其他会话设置。');
+      return active.promise;
+    }
+    const previous = this.state.reserveThreadCreation(creationId, spec);
+    if (previous) {
+      if (previous.spec !== spec) throw fail(409, '该创建编号已用于其他会话设置。');
+      if (previous.threadId) return this.state.thread(previous.threadId);
+      throw fail(409, '该会话的创建结果尚未确认，请刷新会话列表后检查。');
+    }
+    const promise = this.createNew(body, project, options, name, creationId)
+      .finally(() => this.creating.delete(creationId));
+    this.creating.set(creationId, { spec, promise });
+    return promise;
+  }
+
+  async createNew(body, project, options, name, creationId) {
+    let prepared;
     let attempted = false;
     let accepted = false;
     try {
+      this.verifyProject(project);
+      await this.start();
+      prepared = await prepareWorkspace(this.config, project, body);
       if (this.closed) throw fail(503, '会话服务正在关闭。');
       attempted = true;
       const result = await this.engine.call('thread/start', this.nativeSettings({ ...project, path: prepared.data.workingDir }, options));
       accepted = true;
-      const thread = this.register(result, project, { ...options, ...prepared.data, pinned: false }, name);
+      const thread = this.register(result, project, { ...options, ...prepared.data, pinned: false }, name, creationId);
       if (body.name) await this.engine.call('thread/name/set', { threadId: thread.id, name }).catch(this.reportError);
       return thread;
     } catch (error) {
       // A transport failure may have created a native session that still uses this directory.
       if (!accepted && (!attempted || typeof error.code === 'number')) {
-        await prepared.cleanup().catch(cleanupError => this.reportError(cleanupError));
+        await prepared?.cleanup().catch(cleanupError => this.reportError(cleanupError));
+        if (creationId) {
+          this.state.releaseThreadCreation(creationId);
+          error.publicCode = 'thread_creation_retryable';
+        }
       }
       throw error;
     }
@@ -226,18 +266,19 @@ class RemoteSessions extends EventEmitter {
       approvalPolicy: 'on-request',
       sandbox: options.sandbox,
       ...(options.model ? { model: options.model } : {}),
+      ...(Object.hasOwn(options, 'serviceTier') ? { serviceTier: options.serviceTier } : {}),
     };
   }
 
-  register(result, project, options, name) {
+  register(result, project, options, name, creationId) {
     const native = result.thread;
-    const thread = this.state.saveThread({
+    const thread = this.state.saveCreatedThread({
       ...options,
       id: native.id, name, projectId: project.id, archived: false, preview: native.preview || '',
       model: options.model || result.model || native.model || null,
       effort: options.effort || result.reasoningEffort || null,
       createdAt: native.createdAt ?? now(), updatedAt: native.updatedAt ?? now(),
-    });
+    }, creationId);
     const live = this.view(native.id);
     live.loaded = true;
     return thread;
@@ -422,14 +463,16 @@ class RemoteSessions extends EventEmitter {
       const sandboxPolicy = options.sandbox === 'read-only' ? { type: 'readOnly' } : {
         type: 'workspaceWrite', writableRoots: [project.path], excludeSlashTmp: true, excludeTmpdirEnvVar: true,
       };
-      const model = options.model || thread.model;
+      const model = Object.hasOwn(options, 'model') ? options.model : thread.model;
       const collaborationMode = model ? {
         mode: options.mode, settings: { model, reasoning_effort: options.effort, developer_instructions: null },
       } : undefined;
       const result = await this.deliver(thread, message, () => this.engine.call('turn/start', {
         threadId: id, input, clientUserMessageId: message.id, sandboxPolicy,
-        ...(model ? { model, collaborationMode } : {}),
-        ...(options.effort ? { effort: options.effort } : {}),
+        ...(model !== undefined ? { model } : {}),
+        ...(collaborationMode ? { collaborationMode } : {}),
+        ...(Object.hasOwn(options, 'effort') ? { effort: options.effort } : {}),
+        ...(Object.hasOwn(options, 'serviceTier') ? { serviceTier: options.serviceTier } : {}),
       }));
       if (result?.turn && !live.turns.has(result.turn.id)) {
         this.setTurn(live, result.turn);
@@ -571,7 +614,7 @@ class RemoteSessions extends EventEmitter {
   async close() {
     this.closed = true;
     await this.engine.close();
-    await Promise.allSettled([...this.mutations.values(), ...this.draining.values()]);
+    await Promise.allSettled([...this.mutations.values(), ...this.draining.values(), ...[...this.creating.values()].map(item => item.promise)]);
     this.engine.off('notification', this.onNotification);
     this.engine.off('request', this.onRequest);
     this.engine.off('offline', this.onOffline);

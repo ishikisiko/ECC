@@ -1,0 +1,180 @@
+/* T3 Code v0.1.12 DraftHeroHeadline and BranchToolbar layout adaptation, MIT. */
+.draft-project-heading {
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 26px;
+  color: var(--ecc-text);
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: -.025em;
+}
+.draft-project-trigger {
+  max-width: min(100%, 420px);
+  overflow: hidden;
+  padding: 0 1px 2px;
+  border: 0;
+  border-bottom: 1px dotted var(--ecc-muted);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ecc-text);
+  font-size: inherit;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.draft-project-trigger:hover {
+  border-color: var(--ecc-text);
+  background: transparent;
+}
+.draft-context-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 8px 4px 0;
+  min-width: 0;
+  color: var(--ecc-muted);
+}
+.draft-context-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(100%, 320px);
+  min-height: 26px;
+  overflow: hidden;
+  padding: 3px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--ecc-radius);
+  background: transparent;
+  color: var(--ecc-muted);
+  font: 400 12px/1.5 var(--ecc-font);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.draft-context-trigger::after {
+  content: '⌄';
+  font-size: 12px;
+  opacity: .7;
+}
+.draft-context-trigger:hover,
+.draft-context-trigger[aria-expanded='true'] {
+  border-color: transparent;
+  background: var(--ecc-hover);
+  color: var(--ecc-text);
+}
+.draft-context-status {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 2px 7px;
+  color: var(--ecc-subtle);
+  font: 11px/1.5 var(--ecc-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.draft-context-status.has-error {
+  color: var(--ecc-warning);
+  font-family: var(--ecc-font);
+  white-space: normal;
+}
+.draft-context-status:empty {
+  display: none;
+}
+.draft-picker {
+  position: fixed;
+  z-index: 150;
+  width: min(288px, calc(100vw - 20px));
+  max-height: min(390px, calc(100dvh - 20px));
+  overflow: hidden;
+  box-sizing: border-box;
+  padding: 4px;
+  border: 1px solid var(--ecc-border-strong);
+  border-radius: 10px;
+  background: var(--ecc-surface);
+  color: var(--ecc-text);
+  box-shadow: 0 14px 38px #0004;
+  font: 13px/1.45 var(--ecc-font);
+}
+.draft-picker[data-draft-picker='branch'] {
+  width: min(320px, calc(100vw - 20px));
+}
+.draft-picker[data-draft-picker='workspace'] {
+  width: min(245px, calc(100vw - 20px));
+}
+.draft-picker .draft-picker-search {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0 0 4px;
+  padding: 10px;
+  border: 0;
+  border-bottom: 1px solid var(--ecc-border);
+  border-radius: 0;
+  box-shadow: none;
+  outline: none;
+  background: transparent;
+  color: var(--ecc-text);
+  font: inherit;
+}
+.draft-picker-search::placeholder {
+  color: var(--ecc-subtle);
+}
+.draft-picker-label {
+  padding: 6px 9px;
+  color: var(--ecc-subtle);
+  font-size: 11px;
+}
+.draft-picker-list {
+  max-height: min(320px, calc(100dvh - 90px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.draft-picker-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ecc-text);
+  font: inherit;
+  text-align: left;
+}
+.draft-picker-option:hover,
+.draft-picker-option.highlighted,
+.draft-picker-option:focus-visible {
+  background: var(--ecc-hover);
+}
+.draft-option-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.draft-option-label {
+  overflow-wrap: anywhere;
+}
+.draft-option-description {
+  color: var(--ecc-muted);
+  font-size: 11px;
+}
+.draft-option-check {
+  flex: none;
+  color: var(--ecc-accent);
+}
+.draft-picker-empty {
+  margin: 0;
+  padding: 12px 9px;
+  color: var(--ecc-muted);
+  font-size: 12px;
+}
+@media (max-width: 640px) {
+  .draft-project-heading { gap: 6px; margin-bottom: 20px; font-size: 24px; }
+  .draft-context-trigger { min-height: 34px; font-size: 13px; }
+  .draft-picker-option { min-height: 42px; }
+}

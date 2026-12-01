@@ -793,9 +793,3 @@ section {
 .working-directory {
   overflow-wrap: anywhere;
 }
-#workspace-status:empty {
-  display: none;
-}
-#workspace-status {
-  margin: -5px 0 16px;
-}

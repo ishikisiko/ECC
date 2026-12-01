@@ -46,17 +46,21 @@ function readConfig(config) {
 }
 
 function selection(input, current = {}) {
-  const model = input.model ?? current.model ?? null;
-  const effort = input.effort ?? current.effort ?? null;
+  const model = Object.hasOwn(input, 'model') ? input.model ?? null : current.model ?? null;
+  const effort = Object.hasOwn(input, 'effort') ? input.effort ?? null : current.effort ?? null;
+  const hasServiceTier = Object.hasOwn(input, 'serviceTier') || Object.hasOwn(current, 'serviceTier');
+  const requestedTier = Object.hasOwn(input, 'serviceTier') ? input.serviceTier ?? null : current.serviceTier ?? null;
+  const serviceTier = requestedTier === 'fast' ? 'priority' : requestedTier;
   const sandbox = input.sandbox ?? current.sandbox ?? 'workspace-write';
   const mode = input.mode ?? current.mode ?? 'default';
   if (model !== null && (typeof model !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,119}$/.test(model))) {
     throw fail(400, '模型名称无效。');
   }
   if (effort !== null && !effortValues.has(effort)) throw fail(400, '推理强度无效。');
+  if (serviceTier !== null && !['default', 'priority', 'ultrafast'].includes(serviceTier)) throw fail(400, '服务速度无效。');
   if (!['workspace-write', 'read-only'].includes(sandbox)) throw fail(400, '工作区权限无效。');
   if (!['default', 'plan'].includes(mode)) throw fail(400, '会话模式无效。');
-  return { model, effort, sandbox, mode };
+  return { model, effort, sandbox, mode, ...(hasServiceTier ? { serviceTier } : {}) };
 }
 
 class RemoteState {
@@ -79,6 +83,10 @@ class RemoteState {
       CREATE TABLE IF NOT EXISTS browser_session (
         id TEXT PRIMARY KEY, issuer TEXT NOT NULL, origin TEXT NOT NULL,
         csrf TEXT NOT NULL, expires INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS thread_creation (
+        id TEXT PRIMARY KEY, spec TEXT NOT NULL,
+        thread_id TEXT REFERENCES thread(id)
       );
     `);
     this.db.prepare("UPDATE message SET state='uncertain' WHERE state='sending'").run();
@@ -130,6 +138,30 @@ class RemoteState {
       ON CONFLICT(id) DO UPDATE SET archived=excluded.archived, updated=excluded.updated, data=excluded.data
     `).run(thread.id, +thread.archived, thread.updatedAt, JSON.stringify(thread));
     return thread;
+  }
+
+  reserveThreadCreation(id, spec) {
+    const inserted = this.db.prepare('INSERT OR IGNORE INTO thread_creation (id, spec) VALUES (?, ?)').run(id, spec);
+    return inserted.changes ? null : this.db.prepare('SELECT spec, thread_id AS threadId FROM thread_creation WHERE id=?').get(id);
+  }
+
+  releaseThreadCreation(id) {
+    this.db.prepare('DELETE FROM thread_creation WHERE id=? AND thread_id IS NULL').run(id);
+  }
+
+  saveCreatedThread(thread, creationId) {
+    if (!creationId) return this.saveThread(thread);
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.saveThread(thread);
+      const linked = this.db.prepare('UPDATE thread_creation SET thread_id=? WHERE id=? AND thread_id IS NULL').run(thread.id, creationId);
+      if (!linked.changes) throw fail(409, '会话创建记录已经变更，请刷新后重试。');
+      this.db.exec('COMMIT');
+      return thread;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   message(id) {

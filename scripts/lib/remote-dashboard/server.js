@@ -24,8 +24,14 @@ const pageFiles = new Map([
   ['/remote/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/remote/render.js', ['render.js', 'text/javascript; charset=utf-8']],
   ['/remote/approvals.js', ['approvals.js', 'text/javascript; charset=utf-8']],
+  ['/remote/session-drafts.js', ['session-drafts.js', 'text/javascript; charset=utf-8']],
+  ['/remote/model-picker.js', ['model-picker.js', 'text/javascript; charset=utf-8']],
+  ['/remote/draft-controls.js', ['draft-controls.js', 'text/javascript; charset=utf-8']],
   ['/remote/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/remote/responsive.css', ['responsive.css', 'text/css; charset=utf-8']],
+  ['/remote/session-composer.css', ['session-composer.css', 'text/css; charset=utf-8']],
+  ['/remote/model-picker.css', ['model-picker.css', 'text/css; charset=utf-8']],
+  ['/remote/draft-controls.css', ['draft-controls.css', 'text/css; charset=utf-8']],
   ['/workbench/navigation.css', ['navigation.css', 'text/css; charset=utf-8']],
   ['/workbench/appearance.js', ['appearance.js', 'text/javascript; charset=utf-8']],
   ['/workbench/catalog-style.css', ['catalog-style.css', 'text/css; charset=utf-8']],
@@ -81,6 +87,7 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, repo
       if (error.status === 413 || error.status === 415) req.resume();
       send(res, error.status || (engine.ready ? 500 : 503), {
         error: error.status ? error.message : (typeof error.code === 'number' ? error.message : '会话服务无法完成操作，请重试。'),
+        ...(error.publicCode ? { code: error.publicCode } : {}),
       });
     }).finally(() => inFlight.delete(task));
     inFlight.add(task);

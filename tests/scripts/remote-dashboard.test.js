@@ -611,9 +611,6 @@ test('remote dashboard browser keeps approval and conversation state through a r
   await page.getByRole('link', { name: '返回远程会话' }).click();
   t.diagnostic('Browser signed in and navigated between the catalog and sessions');
   await page.locator('#empty-new-thread').click();
-  await page.locator('#new-name').fill('手机上的会话');
-  await page.locator('#create-thread').click();
-  t.diagnostic('Browser created a thread');
   await page.locator('#message').fill('检查项目并等待审批');
   await page.locator('#send').click();
   await until(() => f.engine.calls.some(call => call.method === 'turn/start'), 'Browser message did not reach Codex');

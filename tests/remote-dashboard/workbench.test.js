@@ -21,20 +21,37 @@ if (major < 22 || (major === 22 && minor < 13)) {
       super();
       this.ready = false;
       this.threads = new Map();
+      this.calls = [];
     }
     async start() { this.ready = true; }
     async close() { this.ready = false; }
     respond() {}
     reject() {}
     async call(method, params) {
-      if (method === 'model/list') return { data: [{ id: 'fixture', model: 'fixture', displayName: '测试模型' }] };
+      this.calls.push({ method, params });
+      if (method === 'config/read') return { config: {
+        model: 'fixture-alt', model_reasoning_effort: 'high', service_tier: 'priority',
+        mcp_servers: { fixture: { env: { PRIVATE_VALUE: 'server-only-fixture' } } },
+      } };
+      if (method === 'model/list') return { data: [
+        { id: 'fixture', model: 'fixture', displayName: '测试模型', isDefault: true, defaultReasoningEffort: 'medium',
+          supportedReasoningEfforts: [{ reasoningEffort: 'medium' }] },
+        { id: 'fixture-alt', model: 'fixture-alt', displayName: '备用推理模型', defaultReasoningEffort: 'low',
+          supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'high' }],
+          serviceTiers: [{ id: 'priority', name: 'Fast' }] },
+      ] };
       if (method === 'thread/start') {
         const thread = { id: randomUUID(), cwd: params.cwd, createdAt: 1, updatedAt: 1, turns: [] };
         this.threads.set(thread.id, thread);
-        return { thread, model: 'fixture' };
+        return { thread, model: params.model || 'fixture' };
       }
       if (method === 'thread/name/set') return {};
-      if (method === 'thread/turns/list') return { data: [], nextCursor: null };
+      if (method === 'thread/turns/list') return { data: this.threads.get(params.threadId)?.turns || [], nextCursor: null };
+      if (method === 'turn/start') {
+        const turn = { id: randomUUID(), status: 'completed', items: [] };
+        this.threads.get(params.threadId).turns.push(turn);
+        return { turn };
+      }
       if (method === 'thread/goal/get') return { goal: null };
       if (method === 'skills/list') return { data: [] };
       throw new Error('Unexpected fixture RPC ' + method);
@@ -62,9 +79,10 @@ if (major < 22 || (major === 22 && minor < 13)) {
       control: { dbPath: path.join(stateDir, 'ecc2.db'), stateDbPath: path.join(stateDir, 'state.db'), configPath },
       ...(legacyT3 ? { t3: { binary: path.join(dir, 'retired-t3'), port: 3457 }, t3History: { baseDir: 'retired' } } : {}),
     };
-    const app = createRemoteDashboard({ config, engine: new TestCodex(), reportError: () => {} });
+    const engine = new TestCodex();
+    const app = createRemoteDashboard({ config, engine, reportError: () => {} });
     await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
-    const f = { dir, project, stateDir, key, app, origin: 'http://127.0.0.1:' + app.server.address().port, cookie: '', csrf: '' };
+    const f = { dir, project, stateDir, key, app, engine, origin: 'http://127.0.0.1:' + app.server.address().port, cookie: '', csrf: '' };
     t.after(async () => {
       await app.close();
       fs.rmSync(dir, { recursive: true, force: true });
@@ -136,7 +154,7 @@ if (major < 22 || (major === 22 && minor < 13)) {
     assert.equal((await created.json()).thread.name, 'ECC 离线会话');
   });
 
-  test('the browser starts an ECC worktree session and keeps its draft when the page reloads', {
+  test('the T3-style composer restores its draft and only creates a worktree on the first message', {
     skip: !process.env.ECC_REMOTE_PLAYWRIGHT,
     timeout: 30000,
   }, async t => {
@@ -146,6 +164,7 @@ if (major < 22 || (major === 22 && minor < 13)) {
     git(['init', '-b', 'main']);
     git(['add', '--', '.']);
     git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-m', 'Start fixture']);
+    git(['switch', '-c', 'feature']);
     const browser = await chromium.launch({ executablePath: process.env.ECC_REMOTE_CHROMIUM, headless: true, args: ['--no-sandbox'] });
     t.after(() => browser.close());
     const page = await browser.newPage({ viewport: { width: 1440, height: 920 } });
@@ -156,15 +175,75 @@ if (major < 22 || (major === 22 && minor < 13)) {
     await page.getByLabel('访问密钥').fill(f.key);
     await page.getByRole('button', { name: '登录', exact: true }).click();
     await page.locator('#new-thread').click();
-    await page.locator('#new-workspace option[value="worktree"]:not([disabled])').waitFor({ state: 'attached' });
-    await page.locator('#new-workspace').selectOption('worktree');
-    await page.locator('#new-base-branch').selectOption('main');
-    await page.locator('#new-name').fill('独立 ECC 会话');
+    await page.locator('[data-draft-project-trigger]').waitFor();
+    assert.match(await page.locator('[data-model-picker-trigger]').innerText(), /备用推理模型.*高/s);
+    await page.locator('[data-draft-workspace-trigger]').click();
+    await page.getByText('新的工作树', { exact: true }).click();
+    await page.locator('[data-draft-branch-trigger]').getByText('main', { exact: false }).waitFor();
+    await page.locator('[data-model-picker-trigger]').click();
+    assert.equal(await page.locator('[data-service-tier="priority"]').getAttribute('aria-checked'), 'true');
+    await page.locator('[data-model-option="fixture"]').click();
+    await page.locator('[data-model-search]').fill('备用');
+    await page.locator('[data-model-option]').filter({ hasText: '备用推理模型' }).click();
+    await page.locator('[data-effort-option]').filter({ hasText: '高' }).click();
+    await page.locator('[data-service-tier="priority"]').click();
+    await page.keyboard.press('Escape');
+    await page.locator('#message').fill('从工作树启动 ECC 会话');
+    await page.locator('#attachments').setInputFiles({ name: 'context.txt', mimeType: 'text/plain', buffer: Buffer.from('fixture context') });
+    await page.getByText('context.txt', { exact: true }).waitFor();
+    await page.reload();
+    await page.locator('#message').waitFor();
+    assert.equal(await page.locator('#message').inputValue(), '从工作树启动 ECC 会话');
+    await page.getByText('context.txt', { exact: true }).waitFor();
+    assert.equal(f.app.config.projects.size, 1);
+    const before = await page.evaluate(async () => (await fetch('/api/remote/bootstrap')).json());
+    assert.equal(before.threads.length, 0);
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'worktrees')), false);
+    assert.deepEqual(before.modelDefaults, { model: 'fixture-alt', effort: 'high', serviceTier: 'priority' });
+    assert.doesNotMatch(JSON.stringify(before), /server-only-fixture/);
+    assert.match(await page.locator('[data-model-picker-trigger]').innerText(), /备用推理模型/);
+    await page.locator('#send:enabled').waitFor();
+    const gitDirectory = path.join(f.project, '.git');
+    const removedGitDirectory = path.join(f.dir, 'project.git');
+    fs.renameSync(gitDirectory, removedGitDirectory);
+    try {
+      const failure = page.waitForResponse(response => response.url().endsWith('/api/remote/threads') && response.status() === 409);
+      await page.locator('#message').press('Enter');
+      assert.equal((await (await failure).json()).code, 'thread_creation_retryable');
+      await page.locator('[data-draft-workspace-trigger]:enabled').waitFor();
+      await page.locator('[data-model-picker-trigger]:enabled').waitFor();
+    } finally {
+      fs.renameSync(removedGitDirectory, gitDirectory);
+    }
+    let first;
+    await page.route('**/api/remote/threads', async route => {
+      const response = await route.fetch();
+      first = (await response.json()).thread;
+      await route.abort();
+    }, { times: 1 });
+    await page.locator('#message').press('Enter');
+    await page.locator('#notice').waitFor();
+    assert.ok(first);
+    assert.ok(new URL(page.url()).hash.startsWith('#draft/'));
+    await page.reload();
+    await page.getByText('context.txt', { exact: true }).waitFor();
     const creation = page.waitForResponse(response => response.url().endsWith('/api/remote/threads') && response.status() === 201);
-    await page.locator('#create-thread').click();
+    await page.locator('#message').press('Enter');
     const created = (await (await creation).json()).thread;
     assert.equal(created.workspace, 'worktree');
     assert.equal(created.baseBranch, 'main');
+    assert.equal(created.name, '从工作树启动 ECC 会话');
+    assert.equal(created.model, 'fixture-alt');
+    assert.equal(created.effort, 'high');
+    assert.equal(created.serviceTier, 'priority');
+    assert.equal(created.id, first.id);
+    assert.equal(f.engine.calls.filter(call => call.method === 'thread/start').length, 1);
+    await page.waitForURL(url => url.hash === '#' + created.id);
+    const turns = f.engine.calls.filter(call => call.method === 'turn/start');
+    assert.equal(turns.length, 1);
+    assert.equal(turns[0].params.serviceTier, 'priority');
+    assert.equal(turns[0].params.effort, 'high');
+    assert.match(turns[0].params.input[0].text, /context\.txt/);
     await page.locator('#message').waitFor();
     await page.locator('#details-toggle').click();
     await page.locator('#pin').click();

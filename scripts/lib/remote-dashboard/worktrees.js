@@ -21,15 +21,21 @@ async function git(project, args) {
 async function listBranches(project) {
   try {
     const root = await git(project, ['rev-parse', '--show-toplevel']);
-    if (fs.realpathSync(root) !== project.path) return { available: false, current: null, branches: [] };
-    const [branchList, current] = await Promise.all([
+    if (fs.realpathSync(root) !== project.path) return { available: false, current: null, defaultBranch: null, branches: [] };
+    const [branchList, current, originDefault] = await Promise.all([
       git(project, ['for-each-ref', '--format=%(refname:strip=2)', 'refs/heads/']),
       git(project, ['branch', '--show-current']),
+      git(project, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD']).catch(error => {
+        if (typeof error.code === 'number') return '';
+        throw error;
+      }),
     ]);
     const branches = branchList.split('\n').filter(Boolean);
-    return { available: branches.length > 0, current: current || null, branches };
+    const remoteName = originDefault.startsWith('refs/remotes/origin/') ? originDefault.slice('refs/remotes/origin/'.length) : null;
+    const defaultBranch = [remoteName, 'main', 'master', current, branches[0]].find(branch => branches.includes(branch)) || null;
+    return { available: branches.length > 0, current: current || null, defaultBranch, branches };
   } catch (error) {
-    if (typeof error.code === 'number') return { available: false, current: null, branches: [] };
+    if (typeof error.code === 'number') return { available: false, current: null, defaultBranch: null, branches: [] };
     throw fail(503, '无法读取 Git 分支，请检查 Git 和项目目录。');
   }
 }
@@ -67,7 +73,7 @@ async function prepareWorkspace(config, project, body) {
   };
   const branches = await listBranches(project);
   if (!branches.available) throw fail(409, '当前项目需要先建立 Git 仓库并提交代码，才能新建工作树。');
-  const baseBranch = body.baseBranch ?? branches.current;
+  const baseBranch = body.baseBranch ?? branches.defaultBranch ?? branches.current;
   if (typeof baseBranch !== 'string' || !branches.branches.includes(baseBranch)) {
     throw fail(400, '请选择当前项目中有效的本地基准分支。');
   }
