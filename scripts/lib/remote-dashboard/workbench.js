@@ -10,7 +10,7 @@ const navigation = [
 ];
 
 const pages = new Set(['/classic-sessions', ...navigation.map(([, href]) => href)]);
-const deepLink = /^\/(?:control\/(?:control-plane|proximity)|review\/canvas\/[a-f0-9]{12})$/;
+const deepLink = /^\/(?:control\/(?:control-plane|proximity)|review\/canvas\/[a-f0-9]{12}|sessions\/(?:draft\/[\w-]+|ecc-local\/[\w-]+|settings(?:\/[a-z-]+)?|workflows))$/;
 
 function workbenchDestination(requested, fallback = '/sessions') {
   if (typeof requested !== 'string' || requested.length > 2048 ||

@@ -58,7 +58,7 @@ if (major < 22 || (major === 22 && minor < 13)) {
     }
   }
 
-  async function fixture(t, { legacyT3 = false } = {}) {
+  async function fixture(t, { legacyT3 = false, sessionClientDir = null } = {}) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ecc-workbench-test-'));
     const project = path.join(dir, 'project');
     const stateDir = path.join(dir, 'state');
@@ -75,6 +75,7 @@ if (major < 22 || (major === 22 && minor < 13)) {
     const config = {
       port: 0, stateDir, accessKeyFile, codexHome: path.join(dir, 'codex'),
       memoryHome: path.join(dir, 'memory-home'),
+      ...(sessionClientDir ? { sessionClientDir } : {}),
       projects: [{ id: 'fixture', name: '验收项目', path: project }],
       control: { dbPath: path.join(stateDir, 'ecc2.db'), stateDbPath: path.join(stateDir, 'state.db'), configPath },
       ...(legacyT3 ? { t3: { binary: path.join(dir, 'retired-t3'), port: 3457 }, t3History: { baseDir: 'retired' } } : {}),
@@ -133,6 +134,44 @@ if (major < 22 || (major === 22 && minor < 13)) {
       assert.equal((html.match(/src="\/workbench\/appearance\.js"/g) || []).length, 1, route);
       for (const target of pages) assert.ok(html.includes('href="' + target + '"'), route + ' must link ' + target);
     }
+  });
+
+  test('the native workspace shares ECC auth, existing sessions and scoped assets', async t => {
+    const client = fs.mkdtempSync(path.join(os.tmpdir(), 'ecc-native-client-test-'));
+    t.after(() => fs.rmSync(client, { recursive: true, force: true }));
+    fs.mkdirSync(path.join(client, 'assets'));
+    fs.writeFileSync(path.join(client, 'index.html'), '<div id="root"></div><script>window.ecc = true;</script>');
+    fs.writeFileSync(path.join(client, 'assets', 'module-8AbCdEfG.js'), 'export default true;');
+    fs.symlinkSync('/etc/passwd', path.join(client, 'assets', 'outside.txt'));
+    const f = await fixture(t, { sessionClientDir: client });
+    const threadId = randomUUID();
+    const route = '/sessions/ecc-local/' + threadId;
+    assert.equal((await request(f, route)).headers.get('location'), '/login?next=' + encodeURIComponent(route));
+    assert.equal((await request(f, '/api/auth/session')).status, 401);
+    assert.equal((await request(f, '/api/remote/workflows/snapshot')).status, 401);
+    await login(f, route);
+    const page = await request(f, route);
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /<div id="root">/);
+    assert.match(page.headers.get('content-security-policy'), /sha256-/);
+    assert.match((await request(f, '/assets/module-8AbCdEfG.js')).headers.get('cache-control'), /private/);
+    assert.equal((await request(f, '/assets/outside.txt')).status, 404);
+    const discovery = await (await request(f, '/.well-known/t3/environment')).json();
+    assert.equal(discovery.environmentId, 'ecc-local');
+    const auth = await (await request(f, '/api/auth/session')).json();
+    assert.equal(auth.authenticated, true);
+    assert.equal(auth.auth.sessionCookieName, 'ecc_remote');
+    const create = { projectId: 'fixture', creationId: threadId, clientThreadId: threadId, name: '原生会话' };
+    const a = await (await request(f, '/api/remote/threads', create)).json();
+    const b = await (await request(f, '/api/remote/threads', create)).json();
+    assert.notEqual(a.thread.id, threadId);
+    assert.equal(a.thread.clientThreadId, threadId);
+    assert.equal(a.thread.id, b.thread.id);
+    assert.equal(f.engine.calls.filter(call => call.method === 'thread/start').length, 1);
+    assert.equal((await request(f, '/api/remote/threads', { ...create, creationId: a.thread.id, clientThreadId: a.thread.id })).status, 409);
+    assert.equal((await request(f, '/api/remote/browser/open', {}, { headers: { 'x-ecc-csrf': '' } })).status, 403);
+    assert.equal((await request(f, '/control/api/snapshot')).status, 200);
+    assert.equal(fs.existsSync(path.join(f.stateDir, 't3-code')), false);
   });
 
   test('ECC starts its own sessions from the home page with a retired T3 configuration', async t => {

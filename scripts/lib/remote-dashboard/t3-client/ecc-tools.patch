@@ -1,0 +1,223 @@
+diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
+--- a/apps/web/src/components/ChatView.tsx
++++ b/apps/web/src/components/ChatView.tsx
+@@ -1806,13 +1806,7 @@
+     useAtomValue(serverEnvironment.configValueAtom(openInEnvironmentId))?.availableEditors ?? [];
+   const hostEnvironmentId = useAtomValue(hostEnvironmentIdAtom);
+   const remoteOpenState = useRemoteOpenState(openInEnvironmentId);
+-  const showOpenInPicker = shouldShowOpenInPicker({
+-    activeProjectName: activeProject?.title,
+-    activeThreadEnvironmentId: openInEnvironmentId,
+-    primaryEnvironmentId: primaryEnvironment?.environmentId ?? null,
+-    hostEnvironmentId,
+-    remoteOpenMode: remoteOpenState.mode,
+-  });
++  const showOpenInPicker = false;
+   useOpenFavoriteEditorShortcut({
+     enabled: showOpenInPicker && !backgroundThread,
+     environmentId: openInEnvironmentId,
+@@ -3496,6 +3490,7 @@
+     />
+   ) : null;
+   const panelToggleControlProps = {
++    showTerminalControl: false,
+     terminalAvailable: activeProject !== null,
+     terminalOpen: terminalUiState.terminalOpen,
+     terminalShortcutLabel: shortcutLabelForCommand(keybindings, "terminal.toggle"),
+diff --git a/apps/web/src/components/chat/ThreadDetailsPanel.tsx b/apps/web/src/components/chat/ThreadDetailsPanel.tsx
+--- a/apps/web/src/components/chat/ThreadDetailsPanel.tsx
++++ b/apps/web/src/components/chat/ThreadDetailsPanel.tsx
+@@ -187,7 +187,7 @@
+         const show = {
+           environment: density === "full" && visible.environment,
+           openIn: density !== "essential" && visible.openIn && props.showOpenInPicker,
+-          scripts: visible.scripts && props.activeProjectScripts !== undefined,
++          scripts: false,
+           branch: offersGit && folderIsRepo && visible.branch,
+           // Without a branch selector, linked pull requests still need somewhere to show.
+           pullRequests: !(offersGit && folderIsRepo) && visible.branch,
+@@ -276,7 +276,7 @@
+                     {show.git && props.gitCwd ? (
+                       <GitActionsControl
+                         compact={density !== "full"}
+-                        showActions={visible.gitActions}
++                        showActions={false}
+                         showChanges={visible.changes}
+                         gitCwd={props.gitCwd}
+                         name={props.activeProjectName ?? ""}
+@@ -299,7 +299,7 @@
+                         }
+                         onTaskFolderChange={taskFolderQuery.refresh}
+                         explainsEmpty={!folderIsRepo}
+-                        showActions={visible.gitActions}
++                        showActions={false}
+                       />
+                     ) : null}
+                   </div>
+diff --git a/apps/web/src/components/chat/ThreadDetailsItemsMenu.tsx b/apps/web/src/components/chat/ThreadDetailsItemsMenu.tsx
+--- a/apps/web/src/components/chat/ThreadDetailsItemsMenu.tsx
++++ b/apps/web/src/components/chat/ThreadDetailsItemsMenu.tsx
+@@ -23,7 +23,7 @@
+         <MenuGroupLabel>
+           <T>Show in thread details</T>
+         </MenuGroupLabel>
+-        {THREAD_DETAILS_ITEMS.map((item) => (
++        {THREAD_DETAILS_ITEMS.filter((item) => !["openIn", "scripts", "gitActions"].includes(item.id)).map((item) => (
+           <MenuCheckboxItem
+             key={item.id}
+             checked={visibility[item.id]}
+diff --git a/apps/web/src/components/chat/ChatComposer.tsx b/apps/web/src/components/chat/ChatComposer.tsx
+--- a/apps/web/src/components/chat/ChatComposer.tsx
++++ b/apps/web/src/components/chat/ChatComposer.tsx
+@@ -4124,7 +4124,7 @@
+                     keepFullHistory={props.keepFullHistory}
+                     onToggleKeepFullHistory={props.onToggleKeepFullHistory}
+                   >
+-                    {speechInput.available ? (
++                    {false ? (
+                       <>
+                         <ComposerSpeechRecordingPill
+                           state={speechInput.state}
+diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
+--- a/apps/web/src/components/Sidebar.tsx
++++ b/apps/web/src/components/Sidebar.tsx
+@@ -849,7 +849,6 @@
+     projectGroups.map((project) => [project.projectKey, project] as const),
+   );
+   const projectScopeItems = [
+-    { value: ADD_PROJECT_SCOPE_ITEM_VALUE, label: gt("Add project") },
+     { value: "all", label: gt("All projects") },
+     ...pickableProjectGroups(projectGroups).map((project) => ({
+       value: project.projectKey,
+@@ -3083,7 +3082,7 @@
+       : undefined);
+   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
+   return (
+-    <SidebarFolderDrop>
++    <>
+       <SidebarChromeHeader isElectron={isElectron} />
+       <SidebarContent
+         ref={sidebarContentRef}
+@@ -3441,14 +3440,6 @@
+                   <span>
+                     <T>No projects yet</T>
+                   </span>
+-                  <button
+-                    type="button"
+-                    onClick={openAddProjectCommandPalette}
+-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+-                  >
+-                    <PlusIcon className="-mx-0.5 size-3" />
+-                    <T>Add project</T>
+-                  </button>
+                 </>
+               ) : scopedProjectGroups.length > 0 ? (
+                 <>
+@@ -3826,6 +3817,6 @@
+         </SidebarGroup>
+       </SidebarContent>
+       <SidebarChromeFooter />
+-    </SidebarFolderDrop>
++    </>
+   );
+ }
+diff --git a/apps/web/src/components/chat/DraftHeroHeadline.tsx b/apps/web/src/components/chat/DraftHeroHeadline.tsx
+--- a/apps/web/src/components/chat/DraftHeroHeadline.tsx
++++ b/apps/web/src/components/chat/DraftHeroHeadline.tsx
+@@ -145,7 +145,6 @@
+   const pickerItems: readonly PickerItem[] = useOrderWhileOpen(
+     [
+       ...menuEntries.map(({ group }) => ({ value: group.projectKey, label: group.displayName })),
+-      { value: ADD_PROJECT_VALUE, label: gt("Add project") },
+     ],
+     (item) => item.value,
+     pickerOpen,
+diff --git a/apps/web/src/components/CommandPalette.tsx b/apps/web/src/components/CommandPalette.tsx
+--- a/apps/web/src/components/CommandPalette.tsx
++++ b/apps/web/src/components/CommandPalette.tsx
+@@ -1820,7 +1820,7 @@
+ 
+   const availableActions = actionItems.filter((item) => ![
+     "action:pull-requests", "action:open-thread-pull-requests", "action:usage",
+-  ].includes(item.value));
++  ].includes(item.value) && !item.value.startsWith("action:add-project"));
+   const rootGroups = buildRootGroups({ actionItems: availableActions, recentThreadItems }, messages);
+   // Every setting goes to the palette's own matcher, so settings get the same
+   // word starts and typo tolerance as threads.
+@@ -1868,7 +1868,7 @@
+                 value: NEW_THREAD_IN_GROUP,
+                 label: gt("Projects"),
+                 // Every project archived and no "No project" home leaves only adding one.
+-                items: projectThreadItems.length > 0 ? projectThreadItems : [addProjectAction],
++                items: projectThreadItems,
+               },
+             ]
+           : currentView?.groups[0]?.value.startsWith(PORT_FORWARD_GROUP_PREFIX) && portForwardItem
+diff --git a/apps/web/src/components/NoProjectsHero.tsx b/apps/web/src/components/NoProjectsHero.tsx
+--- a/apps/web/src/components/NoProjectsHero.tsx
++++ b/apps/web/src/components/NoProjectsHero.tsx
+@@ -34,15 +34,9 @@
+                 <T>What should we work on?</T>
+               </EmptyTitle>
+               <EmptyDescription>
+-                {scratchTargetEnvironmentId === null
+-                  ? gt("Add a project to start your first thread.")
+-                  : gt("Add a project, or start without one.")}
++                请先在 ECC 服务配置中添加项目，然后刷新页面。
+               </EmptyDescription>
+               <div className="mt-6 flex justify-center gap-2">
+-                <Button size="sm" onClick={() => openCommandPalette({ open: "add-project" })}>
+-                  <PlusIcon className="size-4" />
+-                  <T>Add project</T>
+-                </Button>
+                 {scratchTargetEnvironmentId === null ? null : (
+                   <Button
+                     size="sm"
+diff --git a/apps/web/src/hooks/useTheme.ts b/apps/web/src/hooks/useTheme.ts
+--- a/apps/web/src/hooks/useTheme.ts
++++ b/apps/web/src/hooks/useTheme.ts
+@@ -335,6 +335,14 @@
+   );
+   applyThemePalette(resolveThemeHalf(theme, themeHalves, resolvedAppearance), resolvedAppearance);
+   document.documentElement.classList.toggle("dark", resolvedAppearance === "dark");
++  document.documentElement.dataset.theme = resolvedAppearance;
++  try {
++    // Share the rendered light/dark mode with ECC's other workspaces.
++    if (window.localStorage.getItem("ecc-theme") !== resolvedAppearance) {
++      window.localStorage.setItem("ecc-theme", resolvedAppearance);
++    }
++    window.localStorage.setItem("ecc-native-theme", resolvedAppearance);
++  } catch {}
+   lastAppliedTheme = { theme, systemDark, followSystem, appearanceMode, themeHalves };
+   syncBrowserChromeTheme();
+   syncDesktopTheme(theme, followSystem, appearanceMode);
+@@ -442,7 +450,11 @@
+ }
+ 
+ function handleStorageChange(e: StorageEvent) {
+-  if (e.key === STORAGE_KEY) {
++  if (e.key === "ecc-theme" && (e.newValue === "light" || e.newValue === "dark")) {
++    writeAppearanceModePreference(e.newValue);
++    applyTheme(getStored(), { suppressTransitions: true });
++    emitChange();
++  } else if (e.key === STORAGE_KEY) {
+     themeStorageReadFailure = null;
+     applyTheme(getStored(), { suppressTransitions: true });
+     emitChange();
+diff --git a/apps/web/index.html b/apps/web/index.html
+--- a/apps/web/index.html
++++ b/apps/web/index.html
+@@ -219,6 +219,13 @@
+         };
+ 
+         try {
++          const sharedMode = window.localStorage.getItem("ecc-theme");
++          if ((sharedMode === "light" || sharedMode === "dark") &&
++              sharedMode !== window.localStorage.getItem("ecc-native-theme")) {
++            window.localStorage.setItem(THEME_APPEARANCE_MODE_STORAGE_KEY, sharedMode);
++            window.localStorage.setItem(THEME_FOLLOW_SYSTEM_STORAGE_KEY, "false");
++            window.localStorage.setItem("ecc-native-theme", sharedMode);
++          }
+           const storedTheme = window.localStorage.getItem("t3code:theme");
+           const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+           const LEGACY_THEME_IDS = {

@@ -1,0 +1,18 @@
+diff --git a/apps/web/src/lib/attachmentUploadQueue.ts b/apps/web/src/lib/attachmentUploadQueue.ts
+index 6c9393e4..2bcda268 100644
+--- a/apps/web/src/lib/attachmentUploadQueue.ts
++++ b/apps/web/src/lib/attachmentUploadQueue.ts
+@@ -1,3 +1,4 @@
++import { eccUploadBytes } from "../ecc/uploads";
+ import { msg } from "gt-react";
+ import {
+   AuthOrchestrationOperateScope,
+@@ -278,7 +279,7 @@ const uploadJob = Effect.fn("WebAttachmentUploads.upload")(function* (job: Uploa
+     transport: (url) =>
+       Effect.tryPromise({
+         try: (signal) =>
+-          uploadBytes({
++          (new URL(url).pathname.startsWith("/api/attachments/upload/") ? eccUploadBytes : uploadBytes)({
+             url,
+             file,
+             mimeType,

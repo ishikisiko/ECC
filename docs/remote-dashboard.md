@@ -1,11 +1,12 @@
 # ECC 远程工作台部署
 
-远程工作台为会话和 ECC 原版网页工具提供同一个登录入口。六个页面共用顶部导航，浏览器会记住顶部选择的深色或浅色主题。ECC 直接连接本机 Codex，支持从项目目录或 Git 工作树启动会话，按项目搜索、置顶和归档。会话通过同源 SSE 更新。
+远程工作台为会话和 ECC 原版网页工具提供同一个登录入口。配置会话前端后，ECC 使用 T3Code 0.1.12 的原版侧栏、聊天界面和模型菜单。侧栏的「ECC 工具」打开技能目录、控制面板、评审、记忆库和终端。ECC 直接连接本机 Codex，会话通过同源 SSE 更新。
 
 | 页面 | 可用操作 |
 | --- | --- |
 | `/`、`/sessions` | ECC 会话、消息队列、审批、附件、历史和归档 |
-| `/classic-sessions` | 既有 ECC 会话链接，打开同一个会话页面 |
+| `/sessions/workflows` | 工作流定义、手动运行、人工确认和日志 |
+| `/classic-sessions` | 旧版会话界面与在该界面保存的浏览器草稿 |
 | `/catalog` | 原版能力目录，查看代理、技能、命令、规则、MCP、钩子和活动 |
 | `/control` | 原版 Control Pane，查看会话、工作树、任务看板、知识图谱、平面视图和 3D 协作空间 |
 | `/review` | 原版 Plan Canvas 和 UI Canvas，打开项目文稿、批注、反馈、确认修改和导出 |
@@ -68,6 +69,7 @@ NODE
   "stateDir": "/home/alice/.local/share/ecc-remote",
   "codexHome": "/home/alice/.codex",
   "codexCommand": "/home/alice/.local/bin/codex",
+  "sessionClientDir": "/home/alice/.local/share/ecc-session-client",
   "control": {
     "command": "/home/alice/.local/bin/ecc-tui",
     "cwd": "/home/alice/code/ecc-remote"
@@ -93,11 +95,24 @@ node scripts/remote-dashboard.js "$HOME/.config/ecc-remote/config.json"
 
 服务监听 `127.0.0.1`。从配置的公网域名访问时，HTTP `Host` 和浏览器 `Origin` 应与 `publicOrigin` 对应。若只在本机使用，省略 `publicOrigin`，然后从 `http://127.0.0.1:3456` 登录。
 
+## 构建会话前端
+
+使用 Node.js 26.13.1 和 pnpm 12.14.0 在新目录构建固定版本的 T3Code 前端。在 `sessionClientDir` 填写产物目录的绝对路径。ECC 服务仍使用上述 Node.js 22 或更高版本。省略 `sessionClientDir` 时使用仓库附带的经典界面。[T3Code MIT 许可](../scripts/lib/remote-dashboard/t3-client/T3-LICENSE.txt)
+
+```bash
+bash scripts/lib/remote-dashboard/t3-client/build.sh \
+  --output-dir "$HOME/.local/share/ecc-session-client"
+```
+
+内置浏览器打开网页时启动 Chromium，关闭最后一个标签或空闲后回收。可用 `ECC_PREVIEW_CHROMIUM` 指定可执行文件。支持 Chromium 内核沙箱的主机可直接运行。在限制非特权用户命名空间的 Linux 主机上，`ECC_PREVIEW_SYSTEMD=1` 使用独立动态用户和内存上限运行预览进程。该模式要求运行 ECC 的用户具备非交互式 `sudo systemd-run` 权限。
+
+工作流定义采用 JSON。通过「工作流」的「定义」页面新建定义，选择已配置项目，再添加 `agent` 任务或 `approval` 确认步骤。运行记录和定义保存在 `stateDir/workflows`。步骤里的 Codex 任务按 ECC 的项目权限运行。
+
 ## 会话与工作树存储
 
-点击「新建会话」先打开草稿。可以在标题里换项目，在输入框下方选择本地目录或新的工作树。工作树默认从项目的默认分支开始，也可以搜索并选择其他本地分支。发送首条消息时，ECC 创建会话和所选工作树，并根据消息或附件生成会话标题。浏览器会保存草稿和附件供刷新后继续编辑。
+点击「新建会话」先打开草稿。可以在标题里换项目，在输入框下方选择本地目录或新的工作树。可以在同一区域搜索并选择工作树起始分支。发送首条消息时，ECC 创建会话和所选工作树，并根据消息或附件生成会话标题。浏览器会保存草稿供刷新后继续编辑。
 
-输入框底部的模型菜单可搜索和收藏模型，在同一个菜单中设定思考强度和运行速度。新建草稿时优先使用该项目最近设置的模型，否则采用 Codex 的默认配置。可选档位由 Codex 返回的模型列表决定。该界面的交互参考了 T3Code 0.1.12 的模型菜单和会话草稿。[T3Code MIT 许可](../scripts/lib/remote-dashboard/T3-CODE-LICENSE.txt)
+输入框底部的模型菜单可搜索和收藏模型，在同一个菜单中设定思考强度和运行速度。新建草稿时优先使用该项目最近设置的模型，否则采用 Codex 的默认配置。可选档位由 Codex 返回的模型列表决定。
 
 ECC 会话存储在 `stateDir/remote.sqlite` 和 `codexHome`。新建隔离工作树位于 `stateDir/worktrees`，对应的 Git 分支与工作树由原项目登记。备份 ECC 会话时应包含这些工作树。
 

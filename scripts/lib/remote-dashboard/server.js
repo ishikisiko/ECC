@@ -13,6 +13,9 @@ const { createControlSurface } = require('./control-surface');
 const { createCanvasSurface } = require('./canvas-surface');
 const { createMemorySurface } = require('./memory-surface');
 const { createTerminalSurface } = require('./terminal-surface');
+const { createPreviewBrowser } = require('./preview-browser');
+const { createWorkflowSurface } = require('./workflow-surface');
+const { nativePage, serveNativeClient } = require('./t3-client/static');
 const { headers, send, requestBase, enforceOrigin, jsonBody, createAuth, renderLogin } = require('./http');
 
 const webRoot = path.join(__dirname, 'web');
@@ -57,6 +60,9 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, repo
     cwd: config.stateDir,
   });
   const sessions = new RemoteSessions({ config, auth, state, engine, files, reportError });
+  const nativeClient = config.sessionClientDir && serveNativeClient(config.sessionClientDir);
+  const preview = nativeClient && createPreviewBrowser({ reportError });
+  const workflows = nativeClient && createWorkflowSurface({ sessions, config, reportError });
   const surfaces = [
     createControlSurface({ ...environment, listSessions: () => state.threads().map(thread => ({
       ...thread, active: Boolean(sessions.runtime.get(thread.id)?.active),
@@ -122,6 +128,7 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, repo
       }
       return redirect(res, workbenchLoginPath(workbenchDestination(pathname)));
     }
+    if (nativeClient && req.method === 'GET' && nativeClient.isAsset(pathname)) return nativeClient.asset(res, pathname);
     limit(session, pathname);
     if (req.method === 'POST' && req.headers['x-ecc-csrf'] !== session.csrf) {
       throw fail(403, '请求校验已过期，请刷新重试。');
@@ -129,8 +136,22 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, repo
     if (pathname === '/logout' && req.method === 'POST') {
       rate.delete(session.token);
       rate.delete(session.token + ':terminal');
+      rate.delete(session.token + ':browser');
       for (const [stream, owner] of workbenchStreams) if (owner === session.token) stream.end();
-      return auth.logout(res, session, origin);
+      auth.logout(res, session, origin);
+      await preview?.closeSession?.(session).catch(reportError);
+      return;
+    }
+    if (nativeClient) {
+      if (req.method === 'GET') {
+        if (pathname === '/') return redirect(res, '/sessions');
+        if (nativePage.test(pathname)) return nativeClient.page(res);
+        if (pathname === '/.well-known/t3/environment' || pathname === '/api/auth/session') {
+          return nativeClient.discovery(res, pathname, session);
+        }
+      }
+      if (pathname.startsWith('/api/remote/browser/')) return preview.handle(req, res, url, session);
+      if (pathname.startsWith('/api/remote/workflows/')) return workflows.handle(req, res, url, session);
     }
     if (req.method === 'GET' && pathname === '/workbench/ecc-icon.svg') {
       return send(res, 200, fs.readFileSync(path.join(repoRoot, 'assets/ecc-icon.svg')), 'image/svg+xml; charset=utf-8');
@@ -165,6 +186,10 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, repo
     }
     if (pathname === '/api/remote/bootstrap' && req.method === 'GET') {
       return send(res, 200, await sessions.bootstrap(session.csrf));
+    }
+    if (nativeClient && pathname === '/api/remote/session-list/events' && req.method === 'GET') {
+      if (streams.size + workbenchStreams.size >= 32) throw fail(429, '实时连接过多，请关掉已有的标签页。');
+      return attachStream(req, res, origin, session, null);
     }
     const parts = pathname.split('/').slice(3);
     if (!pathname.startsWith('/api/remote/')) throw fail(404, '找不到该页面。');
@@ -212,9 +237,10 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, repo
     const now = monotonic();
     for (const [id, bucket] of rate) if (bucket.end < now) rate.delete(id);
     const typing = pathname === '/terminal/input';
-    const key = typing ? session.token + ':terminal' : session.token;
+    const browserTraffic = pathname === '/api/remote/browser/frame' || pathname === '/api/remote/browser/action';
+    const key = typing ? session.token + ':terminal' : browserTraffic ? session.token + ':browser' : session.token;
     const bucket = rate.get(key) || { count: 0, end: now + 60_000 };
-    if (++bucket.count > (typing ? 1800 : 360)) throw fail(429, '请求过于频繁，请稍后重试。');
+    if (++bucket.count > (typing || browserTraffic ? 1800 : 360)) throw fail(429, '请求过于频繁，请稍后重试。');
     rate.set(key, bucket);
   }
 
@@ -234,7 +260,9 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, repo
     if (action === 'file') return send(res, 200, fileText(project, pathQuery));
     if (action === 'skills') {
       const skills = await sessions.skillList(id, thread);
-      return send(res, 200, { skills: skills.map(({ name, description }) => ({ name, description })) });
+      return send(res, 200, { skills: skills.map(({ name, description, path: skillPath }) => ({
+        name, description, ...(nativeClient && skillPath ? { path: skillPath } : {}),
+      })) });
     }
     throw fail(404, '找不到该项目操作。');
   }
@@ -264,7 +292,8 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, repo
     res.write('retry: 2000\n\n');
     streams.add(res);
     let timer;
-    const eventName = 'thread:' + id;
+    let lastShell;
+    const eventName = id ? 'thread:' + id : 'session-list';
     const heartbeat = setInterval(() => auth.check(req, origin, session) ? res.write(': keepalive\n\n') : res.end(), 15_000);
     heartbeat.unref();
     const cleanup = () => {
@@ -281,7 +310,12 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, repo
         res.end();
         return false;
       }
-      if (!res.write('event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n') && res.writableLength > 4 * 1024 * 1024) {
+      const payload = JSON.stringify(data);
+      if (!id && (event === 'snapshot' || event === 'update')) {
+        if (payload === lastShell) return true;
+        lastShell = payload;
+      }
+      if (!res.write('event: ' + event + '\ndata: ' + payload + '\n\n') && res.writableLength > 4 * 1024 * 1024) {
         res.end();
         return false;
       }
@@ -292,7 +326,7 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, repo
       timer = setTimeout(() => {
         timer = undefined;
         try {
-          write('update', sessions.update(id));
+          write('update', id ? sessions.update(id) : sessions.sessionList());
         } catch (error) {
           reportError(error);
           res.end();
@@ -304,7 +338,7 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, repo
       res.end();
     }
     try {
-      if (write('snapshot', await sessions.snapshot(id))) {
+      if (write('snapshot', id ? await sessions.snapshot(id) : sessions.sessionList())) {
         sessions.on(eventName, changed);
         sessions.on('offline', disconnected);
       }
@@ -320,7 +354,8 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, repo
       for (const stream of workbenchStreams.keys()) stream.end();
       const stopped = new Promise(resolve => server.close(resolve));
       server.closeIdleConnections();
-      await Promise.all([sessions.close(), ...surfaces.map(surface => surface.close())]);
+      await workflows?.close?.();
+      await Promise.all([preview?.close?.(), sessions.close(), ...surfaces.map(surface => surface.close())]);
       await stopped;
       await Promise.allSettled([...inFlight]);
       state.close();

@@ -1,0 +1,274 @@
+diff --git a/packages/client-runtime/src/connection/layer.ts b/packages/client-runtime/src/connection/layer.ts
+--- a/packages/client-runtime/src/connection/layer.ts
++++ b/packages/client-runtime/src/connection/layer.ts
+@@ -71,8 +71,11 @@
+   },
+ );
+ 
+-export function layerWithOptions(options: RpcSession.RpcSessionOptions) {
+-  const layerDriver = ConnectionDriver.layer.pipe(
++export function layerWithOptions(
++  options: RpcSession.RpcSessionOptions,
++  suppliedDriverLayer?: Layer.Layer<ConnectionDriver.ConnectionDriver>,
++) {
++  const layerDriver = suppliedDriverLayer ?? ConnectionDriver.layer.pipe(
+     Layer.provide(Layer.mergeAll(ConnectionResolver.layer, RpcSession.layer(options))),
+   );
+   const layerRegistry = EnvironmentRegistry.layer.pipe(Layer.provide(layerDriver));
+diff --git a/packages/client-runtime/src/connection/index.ts b/packages/client-runtime/src/connection/index.ts
+--- a/packages/client-runtime/src/connection/index.ts
++++ b/packages/client-runtime/src/connection/index.ts
+@@ -1,4 +1,5 @@
+ export * from "./catalog.ts";
++export * as ConnectionDriver from "./driver.ts";
+ export * from "./diagnosis.ts";
+ export * as Connectivity from "./connectivity.ts";
+ export * as CredentialStore from "./credentialStore.ts";
+diff --git a/apps/web/src/connection/runtime.ts b/apps/web/src/connection/runtime.ts
+--- a/apps/web/src/connection/runtime.ts
++++ b/apps/web/src/connection/runtime.ts
+@@ -1,4 +1,4 @@
+-import { Connection } from "@t3tools/client-runtime/connection";
++import { Connection, ConnectionDriver } from "@t3tools/client-runtime/connection";
+ import { ShellSnapshotLoader } from "@t3tools/client-runtime/state/shell";
+ import {
+   BoundedThreadSnapshotLoader,
+@@ -14,6 +14,7 @@
+ import * as Runtime from "../lib/runtime";
+ import * as BackgroundActivityReporter from "../lib/backgroundActivityReporter";
+ import * as ConnectionPlatform from "./platform";
++import { eccDriver } from "../ecc/driver";
+ 
+ const layerProvidedConnectionPlatform = ConnectionPlatform.layer.pipe(Layer.provide(Runtime.layer));
+ 
+@@ -34,11 +35,10 @@
+ 
+ const layerProvidedClientConnection = layerSnapshotLoader.pipe(
+   Layer.provideMerge(
+-    Connection.layerWithOptions({
+-      environmentThemes: true,
+-      usageLimitSources: true,
+-      usageLimitsCommand: true,
+-    }),
++    Connection.layerWithOptions(
++      { environmentThemes: false, usageLimitSources: false, usageLimitsCommand: false },
++      Layer.succeed(ConnectionDriver.ConnectionDriver, eccDriver),
++    ),
+   ),
+   Layer.provideMerge(
+     Layer.mergeAll(
+diff --git a/apps/web/src/router.ts b/apps/web/src/router.ts
+--- a/apps/web/src/router.ts
++++ b/apps/web/src/router.ts
+@@ -5,6 +5,7 @@
+ export function getRouter(history: RouterHistory) {
+   return createRouter({
+     routeTree,
++    basepath: "/sessions",
+     history,
+     context: {},
+     defaultPreload: "intent",
+diff --git a/apps/web/src/components/sidebar/EccWorkbenchLinks.tsx b/apps/web/src/components/sidebar/EccWorkbenchLinks.tsx
+--- a/apps/web/src/components/sidebar/EccWorkbenchLinks.tsx
++++ b/apps/web/src/components/sidebar/EccWorkbenchLinks.tsx
+@@ -1,8 +1,8 @@
+-import { ChevronDownIcon, BookOpenIcon, BrainIcon, GaugeIcon, MessagesSquareIcon, ShieldCheckIcon, TerminalIcon } from "lucide-react";
++import { ChevronDownIcon, BookOpenIcon, BrainIcon, GaugeIcon, LogOutIcon, ShieldCheckIcon, TerminalIcon } from "lucide-react";
+ import { useSidebar } from "../ui/sidebar";
++import { logout } from "../../ecc/api";
+ 
+ const tools = [
+-  { href: "/classic-sessions", label: "历史会话", Icon: MessagesSquareIcon },
+   { href: "/catalog", label: "技能目录", Icon: BookOpenIcon },
+   { href: "/control", label: "控制面板", Icon: GaugeIcon },
+   { href: "/review", label: "评审", Icon: ShieldCheckIcon },
+@@ -24,6 +24,9 @@
+             <Icon aria-hidden className="size-3.5 shrink-0" /><span>{label}</span>
+           </a>
+         ))}
++        <button type="button" onClick={() => void logout()} className="flex min-h-9 items-center gap-2 rounded-md px-2 py-1 text-xs text-sidebar-foreground/80 outline-hidden transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring">
++          <LogOutIcon aria-hidden className="size-3.5 shrink-0" /><span>退出登录</span>
++        </button>
+       </nav>
+     </details>
+   );
+diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
+--- a/apps/web/src/components/sidebar/SidebarChrome.tsx
++++ b/apps/web/src/components/sidebar/SidebarChrome.tsx
+@@ -1,4 +1,4 @@
+-import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
++import { ArrowLeftIcon, ArrowRightIcon, SettingsIcon, WorkflowIcon } from "lucide-react";
+ import type { ReactNode } from "react";
+ import { T, useGT } from "gt-react";
+ import { memo } from "react";
+@@ -36,8 +36,8 @@
+ import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPreferences";
+ import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
+ import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
+-import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
+ import { EccWorkbenchLinks } from "./EccWorkbenchLinks";
++import { useWorkflowEnvironmentIds } from "../workflows/useWorkflowEnvironmentIds";
+ import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
+ import { observeResize } from "~/lib/observeResize";
+ 
+@@ -231,6 +231,7 @@
+     select: (location) => isSidebarUtilityPage(location.pathname),
+   });
+   const pullRequestsSupported = usePullRequestsSupported();
++  const workflowsSupported = useWorkflowEnvironmentIds().length > 0;
+   const closeMobileSidebar = () => {
+     if (isMobile) {
+       setOpenMobile(false);
+@@ -246,13 +247,6 @@
+   const handleSettingsClick = () => {
+     closeMobileSidebar();
+     void navigate({ to: "/settings" });
+-  };
+-
+-  const handleUsageClick = () => {
+-    if (isMobile) {
+-      setOpenMobile(false);
+-    }
+-    void navigate({ to: "/usage" });
+   };
+ 
+   const handleBackClick = () => {
+@@ -273,6 +267,13 @@
+         </SidebarMenuItem>
+       ) : (
+         <>
++          {workflowsSupported ? (
++            <SidebarUtilityItem
++              icon={<WorkflowIcon />}
++              label={gt("Workflows")}
++              onClick={() => { closeMobileSidebar(); void navigate({ to: "/workflows" }); }}
++            />
++          ) : null}
+           <SidebarUtilityItem
+             icon={<SettingsIcon />}
+             label={gt("Settings")}
+@@ -285,11 +286,6 @@
+               onClick={handlePullRequestsClick}
+             />
+           ) : null}
+-          <SidebarUtilityItem
+-            icon={<ChartNoAxesColumnIcon />}
+-            label={gt("Usage")}
+-            onClick={handleUsageClick}
+-          />
+         </>
+       )}
+       <SidebarThreadUndoNotice />
+@@ -300,7 +296,6 @@
+ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
+   return (
+     <SidebarFooter>
+-      <SidebarProviderUpdatePill />
+       <EccWorkbenchLinks />
+       <SidebarUtilityMenu />
+     </SidebarFooter>
+diff --git a/apps/web/src/components/settings/settingsSearch.ts b/apps/web/src/components/settings/settingsSearch.ts
+--- a/apps/web/src/components/settings/settingsSearch.ts
++++ b/apps/web/src/components/settings/settingsSearch.ts
+@@ -179,11 +179,19 @@
+   paths: group.paths.filter((path) => path !== "/settings/secrets"),
+ }));
+ 
+-/** Sidebar groups; Secrets shows only when some environment's server enables secret providers. */
++export const ECC_SETTINGS_PATHS = new Set<string>([
++  "/settings/general", "/settings/appearance", "/settings/chat", "/settings/diffs",
++  "/settings/keybindings", "/settings/threads", "/settings/browser", "/settings/archived", "/settings/about",
++]);
++
++/** Settings available through ECC's current session and browser adapters. */
+ export function settingsNavGroups(hasSecretProvidersEnvironment: boolean) {
+-  return hasSecretProvidersEnvironment
++  return (hasSecretProvidersEnvironment
+     ? ALL_SETTINGS_NAV_GROUPS
+-    : SETTINGS_NAV_GROUPS_WITHOUT_SECRETS;
++    : SETTINGS_NAV_GROUPS_WITHOUT_SECRETS).map((group) => ({
++      ...group,
++      paths: group.paths.filter((path) => ECC_SETTINGS_PATHS.has(path)),
++    })).filter((group) => group.paths.length > 0);
+ }
+ 
+ export function keybindingSearchAnchorId<Command extends KeybindingCommand>(command: Command) {
+diff --git a/apps/web/src/state/environments.ts b/apps/web/src/state/environments.ts
+--- a/apps/web/src/state/environments.ts
++++ b/apps/web/src/state/environments.ts
+@@ -123,7 +123,7 @@
+ }
+ 
+ export function usePullRequestsSupported() {
+-  return useAtomValue(environmentSummaries.pullRequestsSupportedAtom);
++  return false;
+ }
+ 
+ export function useIssuesSupported() {
+diff --git a/apps/web/src/appInit.tsx b/apps/web/src/appInit.tsx
+--- a/apps/web/src/appInit.tsx
++++ b/apps/web/src/appInit.tsx
+@@ -260,6 +260,10 @@
+  * They run for the life of the page, so their disposers are dropped here.
+  */
+ export function startAppServices(): AppRouter {
++  const legacyThread = /^#([a-f0-9-]{36})$/i.exec(window.location.hash);
++  if (legacyThread) {
++    window.history.replaceState(null, "", `/sessions/ecc-local/${legacyThread[1]}`);
++  }
+   // Ahead of the history: the provider auth code must leave the address before anything reads it.
+   startProviderAuthDelivery();
+ 
+diff --git a/apps/web/public/manifest.webmanifest b/apps/web/public/manifest.webmanifest
+--- a/apps/web/public/manifest.webmanifest
++++ b/apps/web/public/manifest.webmanifest
+@@ -1,8 +1,8 @@
+ {
+-  "id": "/",
++  "id": "/sessions",
+   "name": "ECC 工作台",
+   "short_name": "ECC",
+-  "start_url": "/",
++  "start_url": "/sessions",
+   "scope": "/",
+   "display": "standalone",
+   "background_color": "#161616",
+diff --git a/apps/web/src/components/CommandPalette.tsx b/apps/web/src/components/CommandPalette.tsx
+--- a/apps/web/src/components/CommandPalette.tsx
++++ b/apps/web/src/components/CommandPalette.tsx
+@@ -272,7 +272,7 @@
+ import { openGuestShareDialog } from "./chat/guestShareDialogState";
+ 
+ import { ProjectContentSearchDialog } from "./search/ProjectContentSearchDialog";
+-import { settingsForThisPlatform, SETTINGS_SECTION_LABELS } from "./settings/settingsSearch";
++import { settingsForThisPlatform, SETTINGS_SECTION_LABELS, ECC_SETTINGS_PATHS } from "./settings/settingsSearch";
+ import { primaryServerKeybindingsAtom } from "../state/server";
+ import { resolveShortcutCommand, threadJumpIndexFromCommand } from "../keybindings";
+ import { CommandDialog, CommandDialogPopup, CommandFooterAction } from "./ui/command";
+@@ -1818,12 +1818,15 @@
+     });
+   }
+ 
+-  const rootGroups = buildRootGroups({ actionItems, recentThreadItems }, messages);
++  const availableActions = actionItems.filter((item) => ![
++    "action:pull-requests", "action:open-thread-pull-requests", "action:usage",
++  ].includes(item.value));
++  const rootGroups = buildRootGroups({ actionItems: availableActions, recentThreadItems }, messages);
+   // Every setting goes to the palette's own matcher, so settings get the same
+   // word starts and typo tolerance as threads.
+   const settingsSearchItems: CommandPaletteActionItem[] = settingsForThisPlatform(
+     availableSettingsSearchItems,
+-  ).map((item) => ({
++  ).filter((item) => ECC_SETTINGS_PATHS.has(item.to)).map((item) => ({
+     kind: "action",
+     value: `setting:${item.id}`,
+     // Matches the English and the displayed language, like the settings search.
+@@ -1887,7 +1890,7 @@
+         ? {
+             allOptions: {
+               rootGroups,
+-              nestedItems: buildNestedSearchItems(actionItems, deferredQuery),
++              nestedItems: buildNestedSearchItems(availableActions, deferredQuery),
+             },
+           }
+         : {}),

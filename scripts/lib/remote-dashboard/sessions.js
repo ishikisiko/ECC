@@ -106,6 +106,7 @@ class RemoteSessions extends EventEmitter {
 
   publish(id) {
     this.emit('thread:' + id);
+    this.emit('session-list');
   }
 
   setTurn(live, turn) {
@@ -188,9 +189,15 @@ class RemoteSessions extends EventEmitter {
       this.reportError(error);
     }
     return {
-      projects: [...this.config.projects.values()].map(({ id, name }) => ({ id, name })),
-      models, modelDefaults, threads: this.state.threads().map(thread => ({ ...thread, active: Boolean(this.runtime.get(thread.id)?.active) })),
+      ...this.sessionList(), models, modelDefaults,
       engine: ready ? 'ready' : 'offline', csrf,
+    };
+  }
+
+  sessionList() {
+    return {
+      projects: [...this.config.projects.values()],
+      threads: this.state.threads().map(thread => ({ ...thread, active: Boolean(this.runtime.get(thread.id)?.active) })),
     };
   }
 
@@ -210,10 +217,20 @@ class RemoteSessions extends EventEmitter {
     if (!['project', 'worktree'].includes(workspace)) throw fail(400, '工作区类型无效。');
     const baseBranch = workspace === 'worktree' ? body.baseBranch ?? null : null;
     if (baseBranch !== null && (typeof baseBranch !== 'string' || baseBranch.length > 256)) throw fail(400, '基准分支无效。');
+    if (body.clientThreadId != null && body.clientThreadId !== body.creationId) throw fail(400, '会话界面编号无效。');
     if (body.creationId == null) return this.createNew(body, project, options, name);
-    if (typeof body.creationId !== 'string' || !uuid.test(body.creationId)) throw fail(400, '会话创建编号无效。');
-    const creationId = body.creationId.toLowerCase();
-    const spec = JSON.stringify({ projectId: project.id, workspace, baseBranch, ...options });
+    const createdOptions = body.clientThreadId == null ? options : { ...options, clientThreadId: String(body.clientThreadId).toLowerCase() };
+    return this.createOnce(body.creationId, { projectId: project.id, workspace, baseBranch, ...createdOptions },
+      id => this.createNew(body, project, createdOptions, name, id));
+  }
+
+  async createOnce(requestId, signature, create) {
+    if (typeof requestId !== 'string' || !uuid.test(requestId)) throw fail(400, '会话创建编号无效。');
+    const creationId = requestId.toLowerCase();
+    if ((signature.clientThreadId || signature.forkOf) && this.state.threads().some(thread => thread.id === creationId)) {
+      throw fail(409, '该界面会话编号已被使用。');
+    }
+    const spec = JSON.stringify(signature);
     const active = this.creating.get(creationId);
     if (active) {
       if (active.spec !== spec) throw fail(409, '该创建编号已用于其他会话设置。');
@@ -225,8 +242,7 @@ class RemoteSessions extends EventEmitter {
       if (previous.threadId) return this.state.thread(previous.threadId);
       throw fail(409, '该会话的创建结果尚未确认，请刷新会话列表后检查。');
     }
-    const promise = this.createNew(body, project, options, name, creationId)
-      .finally(() => this.creating.delete(creationId));
+    const promise = create(creationId).finally(() => this.creating.delete(creationId));
     this.creating.set(creationId, { spec, promise });
     return promise;
   }
@@ -281,6 +297,7 @@ class RemoteSessions extends EventEmitter {
     }, creationId);
     const live = this.view(native.id);
     live.loaded = true;
+    this.publish(native.id);
     return thread;
   }
 
@@ -561,19 +578,35 @@ class RemoteSessions extends EventEmitter {
   }
 
   async fork(thread, body) {
-    const project = this.workingProject(thread);
     if (body.turnId != null && (typeof body.turnId !== 'string' || body.turnId.length > 128)) throw fail(400, '分支位置无效。');
     const name = title(body.name, thread.name.slice(0, 146) + '（分支）');
-    await this.start();
-    const result = await this.engine.call('thread/fork', {
-      threadId: thread.id, excludeTurns: true, ...this.nativeSettings(project, thread),
-      ...(body.turnId ? { lastTurnId: body.turnId } : {}),
-    });
-    const created = this.register(result, project, {
-      ...selection({}, thread), workingDir: project.path, workspace: thread.workspace || 'project',
-      baseBranch: thread.baseBranch || null, branch: thread.branch || null, pinned: false,
-    }, name);
-    if (body.name) await this.engine.call('thread/name/set', { threadId: created.id, name });
+    const create = async creationId => {
+      let attempted = false;
+      let accepted = false;
+      try {
+        const project = this.workingProject(thread);
+        await this.start();
+        attempted = true;
+        const result = await this.engine.call('thread/fork', {
+          threadId: thread.id, excludeTurns: true, ...this.nativeSettings(project, thread),
+          ...(body.turnId ? { lastTurnId: body.turnId } : {}),
+        });
+        accepted = true;
+        const created = this.register(result, project, {
+          ...selection({}, thread), workingDir: project.path, workspace: thread.workspace || 'project',
+          baseBranch: thread.baseBranch || null, branch: thread.branch || null, pinned: false,
+          ...(creationId ? { clientThreadId: creationId } : {}),
+        }, name, creationId);
+        if (body.name) await this.engine.call('thread/name/set', { threadId: created.id, name }).catch(this.reportError);
+        return created;
+      } catch (error) {
+        if (creationId && !accepted && (!attempted || typeof error.code === 'number')) this.state.releaseThreadCreation(creationId);
+        throw error;
+      }
+    };
+    const created = body.clientThreadId == null ? await create() : await this.createOnce(body.clientThreadId, {
+      forkOf: thread.id, turnId: body.turnId ?? null,
+    }, create);
     return { thread: created };
   }
 

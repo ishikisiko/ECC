@@ -1,0 +1,142 @@
+diff --git a/apps/web/src/components/RightPanelTabs.tsx b/apps/web/src/components/RightPanelTabs.tsx
+index f167d82b..5de9099b 100644
+--- a/apps/web/src/components/RightPanelTabs.tsx
++++ b/apps/web/src/components/RightPanelTabs.tsx
+@@ -369,69 +369,6 @@ function RightPanelEmptyState(props: {
+       disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.browser),
+       onClick: props.onAddBrowser,
+     },
+-    {
+-      label: msg("Terminal"),
+-      icon: TerminalSquare,
+-      shortcut: "T",
+-      available: props.terminalAvailable,
+-      disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.terminal),
+-      onClick: props.onAddTerminal,
+-    },
+-    {
+-      label: msg("Files"),
+-      icon: Files,
+-      shortcut: "F",
+-      available: props.filesAvailable,
+-      disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.files),
+-      onClick: props.onAddFiles,
+-    },
+-    {
+-      label: msg("Diff"),
+-      icon: FileDiff,
+-      shortcut: "D",
+-      available: props.diffAvailable,
+-      disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.diff),
+-      onClick: props.onAddDiff,
+-    },
+-    {
+-      label: msg("Pull request"),
+-      icon: PullRequestGlyph.pullRequest,
+-      shortcut: "P",
+-      available: props.pullRequestAvailable,
+-      disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.pullRequest),
+-      onClick: props.onAddPullRequest,
+-    },
+-    {
+-      label: msg("Linked items"),
+-      icon: PullRequestGlyph.link,
+-      shortcut: "L",
+-      available: props.pullRequestsAvailable,
+-      disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.pullRequests),
+-      onClick: props.onAddPullRequests,
+-    },
+-    {
+-      label: msg("Device"),
+-      description: msg("Watch an iOS Simulator or Android Emulator."),
+-      icon: Smartphone,
+-      shortcut: "M",
+-      available: props.deviceAvailable,
+-      disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.device),
+-      onClick: props.onAddDevice,
+-    },
+-    ...(props.onAddSideChat
+-      ? [
+-          {
+-            label: msg("Side chat"),
+-            description: msg("Ask a side question while this thread keeps working."),
+-            icon: MessagesSquare,
+-            shortcut: "S",
+-            available: props.sideChatAvailable && !props.sideChatDisabledReason,
+-            disabledReason:
+-              props.sideChatDisabledReason ?? messages(SURFACE_UNAVAILABLE_HINTS.sideChat),
+-            onClick: props.onAddSideChat,
+-          },
+-        ]
+-      : []),
+   ] as const;
+ 
+   type SurfaceAction = (typeof actions)[number];
+@@ -1212,67 +1149,6 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
+       disabledReason: messages(SURFACE_DISABLED_REASONS.browser),
+       onClick: props.onAddBrowser,
+     },
+-    {
+-      label: msg("Terminal"),
+-      icon: TerminalSquare,
+-      shortcut: "T",
+-      available: props.terminalAvailable,
+-      disabledReason: messages(SURFACE_DISABLED_REASONS.terminal),
+-      onClick: props.onAddTerminal,
+-    },
+-    {
+-      label: msg("Files"),
+-      icon: Files,
+-      shortcut: "F",
+-      available: props.filesAvailable,
+-      disabledReason: messages(SURFACE_DISABLED_REASONS.files),
+-      onClick: props.onAddFiles,
+-    },
+-    {
+-      label: msg("Diff"),
+-      icon: FileDiff,
+-      shortcut: "D",
+-      available: props.diffAvailable,
+-      disabledReason: messages(SURFACE_DISABLED_REASONS.diff),
+-      onClick: props.onAddDiff,
+-    },
+-    {
+-      label: msg("Pull request"),
+-      icon: PullRequestGlyph.pullRequest,
+-      shortcut: "P",
+-      available: props.pullRequestAvailable,
+-      disabledReason: messages(SURFACE_DISABLED_REASONS.pullRequest),
+-      onClick: props.onAddPullRequest,
+-    },
+-    {
+-      label: msg("Linked items"),
+-      icon: PullRequestGlyph.link,
+-      shortcut: "L",
+-      available: props.pullRequestsAvailable,
+-      disabledReason: messages(SURFACE_DISABLED_REASONS.pullRequests),
+-      onClick: props.onAddPullRequests,
+-    },
+-    {
+-      label: msg("Device"),
+-      icon: Smartphone,
+-      shortcut: "M",
+-      available: props.deviceAvailable,
+-      disabledReason: messages(SURFACE_DISABLED_REASONS.device),
+-      onClick: props.onAddDevice,
+-    },
+-    ...(props.onAddSideChat
+-      ? [
+-          {
+-            label: msg("Side chat"),
+-            icon: MessagesSquare,
+-            shortcut: "S",
+-            available: props.sideChatAvailable === true && !props.sideChatDisabledReason,
+-            disabledReason:
+-              props.sideChatDisabledReason ?? messages(SURFACE_DISABLED_REASONS.sideChat),
+-            onClick: props.onAddSideChat,
+-          },
+-        ]
+-      : []),
+   ] as const;
+ 
+   const handleAddSurfaceMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {

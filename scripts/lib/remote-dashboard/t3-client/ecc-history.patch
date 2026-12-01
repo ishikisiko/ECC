@@ -1,0 +1,67 @@
+diff --git a/apps/web/src/lib/runtime.ts b/apps/web/src/lib/runtime.ts
+--- a/apps/web/src/lib/runtime.ts
++++ b/apps/web/src/lib/runtime.ts
+@@ -16,12 +16,13 @@
+   resolveRelayTracingConfig,
+ } from "../cloud/publicConfig";
+ import * as ClientTracer from "../observability/clientTracer";
++import { eccCompatFetch } from "../ecc/compat-fetch";
+ 
+ function configuredRelayUrl(): string {
+   return resolveCloudPublicConfig().relayUrl ?? "http://relay.invalid";
+ }
+ 
+-const layerHttpClient = layerRemoteHttpClient((input, init) => globalThis.fetch(input, init));
++const layerHttpClient = layerRemoteHttpClient(eccCompatFetch);
+ const layerRelayTracing = RelayTracing.layer(
+   resolveRelayTracingConfig(),
+   {
+diff --git a/apps/web/src/environments/primary/httpLayer.ts b/apps/web/src/environments/primary/httpLayer.ts
+--- a/apps/web/src/environments/primary/httpLayer.ts
++++ b/apps/web/src/environments/primary/httpLayer.ts
+@@ -5,6 +5,7 @@
+ 
+ import { readDesktopPrimaryBearerToken } from "./desktopAuth";
+ import { resolvePrimaryEnvironmentHttpUrl } from "./target";
++import { eccCompatFetch } from "../../ecc/compat-fetch";
+ 
+ function isSameOriginBrowserPrimary(): boolean {
+   if (
+@@ -39,7 +40,7 @@
+ export function layerForCurrentOrigin() {
+   return Layer.unwrap(
+     Effect.sync(() => {
+-      const layerBase = layerRemoteHttpClient(globalThis.fetch);
++      const layerBase = layerRemoteHttpClient(eccCompatFetch);
+       if (isSameOriginBrowserPrimary()) {
+         return Layer.merge(
+           layerBase,
+diff --git a/packages/client-runtime/src/state/threads.ts b/packages/client-runtime/src/state/threads.ts
+--- a/packages/client-runtime/src/state/threads.ts
++++ b/packages/client-runtime/src/state/threads.ts
+@@ -701,8 +701,24 @@
+         item.historyCursor !== undefined ||
+         item.hasMoreHistory !== undefined ||
+         item.latestLocalTurnOrdinal !== undefined;
++      const incoming = boundedSnapshotProjection(item);
++      const held = yield* SubscriptionRef.get(state);
++      if (
++        environmentId === "ecc-local" &&
++        Option.isSome(held.data) &&
++        (held.history.expanded || !hasProgressiveHistory)
++      ) {
++        // ECC sends current-turn snapshots through SSE. Keep the older rows the user opened.
++        yield* setThread(
++          held.history.expanded
++            ? mergeOlderHistoryIntoProjection(incoming, held.data.value.visibleTurnItems)
++            : incoming,
++          { history: held.history },
++        );
++        return;
++      }
+       yield* setThread(
+-        boundedSnapshotProjection(item),
++        incoming,
+         hasProgressiveHistory
+           ? {
+               history: {

@@ -40,6 +40,7 @@ function readConfig(config) {
   return {
     port, publicOrigin, stateDir, codexHome, key, projects,
     codexCommand: config.codexCommand || 'codex',
+    sessionClientDir: config.sessionClientDir ? absolute(config.sessionClientDir, 'sessionClientDir') : null,
     control: config.control,
     memoryHome: config.memoryHome ? absolute(config.memoryHome, 'memoryHome') : null,
   };

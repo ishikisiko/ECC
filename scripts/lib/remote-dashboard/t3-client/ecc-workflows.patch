@@ -1,0 +1,105 @@
+--- a/apps/web/src/components/workflows/WorkflowsPage.tsx
++++ b/apps/web/src/components/workflows/WorkflowsPage.tsx
+@@ -28,6 +28,7 @@
+ import { WorkspacePageHeader } from "../WorkspacePageHeader";
+ import { WorkflowRunsView, WorkflowsEmpty } from "./WorkflowRunsView";
+ import WorkflowPane from "./WorkflowPane";
++import { EccWorkflowStart } from "../../ecc/EccWorkflowStart";
+ import {
+   activeWorkflowPaneTab,
+   toggleWorkflowPaneTab,
+@@ -239,6 +240,7 @@
+             {search.file === undefined ? null : (
+               <div ref={setFileActions} className="flex shrink-0 items-center gap-2" />
+             )}
++            {environmentId === null || editing ? null : <EccWorkflowStart onStarted={runId => select({ ...env, run: runId })} />}
+             {environmentId === null || editing ? null : (
+               <Button size="sm" variant="outline" onClick={() => openDefinitions(null)}>
+                 <FileCode2Icon />
+--- a/apps/web/src/components/workflows/WorkflowDefinitionEditor.tsx
++++ b/apps/web/src/components/workflows/WorkflowDefinitionEditor.tsx
+@@ -20,6 +20,7 @@
+ import { isMacPlatform } from "../../lib/utils";
+ import { useEnvironmentQuery } from "../../state/query";
+ import { serverEnvironment } from "../../state/server";
++import { useProjects } from "../../state/entities";
+ import { useAtomCommand } from "../../state/use-atom-command";
+ import { DiffWorkerPoolProvider } from "../DiffWorkerPoolProvider";
+ import { useEditableAfterHighlight } from "../files/useEditableAfterHighlight";
+@@ -327,16 +328,17 @@
+   );
+ }
+ 
+-const NEW_FILE = `const { workflow, step, agent, ask, stop } = T3;
+-
+-workflow(
+-  "my-workflow",
+-  { version: 1, payload: Schema.Struct({}) },
+-  Effect.fn(function* () {
+-    // yield* agent("first", { project: "/path/to/project", brief: "What to do." });
+-  }),
+-);
+-`;
++const NEW_FILE = (projectId: string) => JSON.stringify({
++  name: "project-review",
++  title: "项目检查与确认",
++  version: 1,
++  projectId,
++  sandbox: "read-only",
++  steps: [
++    { name: "检查项目", type: "agent", prompt: "检查项目当前状态，给出简洁的检查结果。" },
++    { name: "确认结果", type: "approval", question: "是否确认检查结果并完成工作流？" },
++  ],
++}, null, 2);
+ 
+ /**
+  * The files that define this server's workflows: the list of them, or `file` in an editor. A
+@@ -356,6 +358,7 @@
+   readonly onOpen: (file: string | null) => void;
+   readonly actions: HTMLElement | null;
+ }) {
++  const projects = useProjects();
+   const query = useEnvironmentQuery(
+     serverEnvironment.workflowDefinition({ environmentId, input: {} }),
+   );
+@@ -405,7 +408,7 @@
+     const wanted = (naming ?? "").trim();
+     if (wanted === "") return;
+     setNaming(null);
+-    open(/\.(ts|mts|js|mjs)$/.test(wanted) ? wanted : `${wanted}.ts`);
++    open(/\.json$/.test(wanted) ? wanted : `${wanted}.json`);
+   };
+   const removeFile = async (target: string) => {
+     const confirmed = await (requestConfirmDialog(
+@@ -477,7 +480,7 @@
+             source={shown?.source ?? ""}
+             revision={revision}
+             onDisk={shown?.problems ?? []}
+-            {...(shown === null ? { draft: NEW_FILE } : {})}
++            {...(shown === null ? { draft: NEW_FILE(projects.find(project => project.environmentId === environmentId)?.id ?? "") } : {})}
+             offline={away !== null}
+             onDelete={single || shown === null ? undefined : () => removeFile(file)}
+             onClose={() => onOpen(null)}
+@@ -496,11 +499,11 @@
+           <div className="flex items-start gap-3">
+             <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+               <T>
+-                Every file in{" "}
++                工作流定义保存在{" "}
+                 <code className="font-mono text-foreground">
+                   <Var>{directory}</Var>
+                 </code>{" "}
+-                defines workflows. A change to one is picked up without a restart.
++                。保存 JSON 定义后可在工作流页面运行，projectId 使用 ECC 已配置的项目 ID，步骤支持 agent 和 approval。
+               </T>
+             </p>
+             {single || !canChange ? null : naming === null ? (
+@@ -520,7 +523,7 @@
+                   autoFocus
+                   size="sm"
+                   aria-label={gt("File name")}
+-                  placeholder="release.ts"
++                  placeholder="project-review.json"
+                   value={naming}
+                   onChange={(event) => setNaming(event.target.value)}
+                   onKeyDown={(event) => {

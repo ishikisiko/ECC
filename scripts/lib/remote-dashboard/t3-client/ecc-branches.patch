@@ -1,0 +1,16 @@
+diff --git a/apps/web/src/components/BranchToolbarBranchSelector.tsx b/apps/web/src/components/BranchToolbarBranchSelector.tsx
+index 432c421b..d1eec197 100644
+--- a/apps/web/src/components/BranchToolbarBranchSelector.tsx
++++ b/apps/web/src/components/BranchToolbarBranchSelector.tsx
+@@ -852,11 +852,6 @@ export function BranchToolbarBranchSelector({
+             ? "create-branch"
+             : "branch"
+       }
+-      originControl={
+-        isSelectingWorktreeBase
+-          ? { checked: startFromOrigin, onCheckedChange: onStartFromOriginChange }
+-          : undefined
+-      }
+       popupProps={{
+         align: displayMode === "panel" ? "start" : "end",
+         side: displayMode === "panel" ? "bottom" : "top",

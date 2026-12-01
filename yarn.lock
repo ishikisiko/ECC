@@ -941,6 +941,7 @@ __metadata:
     jsonc-parser: "npm:3.3.1"
     markdownlint-cli: "npm:0.50.0"
     node-pty: "npm:1.1.0"
+    playwright-core: "npm:1.65.1"
     sql.js: "npm:1.16.0"
     typescript: "npm:6.0.3"
     zod: "npm:4.6.7"
@@ -2415,6 +2416,15 @@ __metadata:
   version: 4.0.7
   resolution: "picomatch@npm:4.0.7"
   checksum: 10c0/beb6ae02c43ae44e84883b90830196d9046b1726ead292adcf7f57945e0bb0d992d68563d87e03b484b6f3c9a5c6defda7523477f047d7f0e663f126cc01787f
+  languageName: node
+  linkType: hard
+
+"playwright-core@npm:1.65.1":
+  version: 1.65.1
+  resolution: "playwright-core@npm:1.65.1"
+  bin:
+    playwright-core: cli.js
+  checksum: 10c0/4406d4f8eff668a93aaada8382d25fcce8da5f679e9f31311888178d631ed0270eb40c0288129e41e15709c957a31932cac9753fdb332547a19bc3541d317e44
   languageName: node
   linkType: hard
 

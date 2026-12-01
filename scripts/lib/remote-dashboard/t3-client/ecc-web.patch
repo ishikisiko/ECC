@@ -1,0 +1,1723 @@
+diff --git a/apps/web/index.html b/apps/web/index.html
+index 7f8be6fa934c7776090420a590fcf618f0b73421..3c89628159ae5ee8e27fa870a725274812092137 100644
+--- a/apps/web/index.html
++++ b/apps/web/index.html
+@@ -10,2 +10,2 @@
+-    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
++    <link rel="icon" href="/ecc-icon.svg" type="image/svg+xml" />
++    <link rel="apple-touch-icon" href="/ecc-icon.svg" />
+@@ -693 +693 @@
+-    <title>T3 Code</title>
++    <title>ECC 工作台</title>
+@@ -698,2 +698,2 @@
+-        <div id="boot-shell-card" aria-label="T3 Code splash screen">
+-          <img id="boot-shell-logo" src="/apple-touch-icon.png" alt="T3 Code" />
++        <div id="boot-shell-card" aria-label="ECC 工作台 splash screen">
++          <img id="boot-shell-logo" src="/ecc-icon.svg" alt="ECC 工作台" />
+diff --git a/apps/web/public/ecc-icon.svg b/apps/web/public/ecc-icon.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..0a8b73b131c1e9862b8c7022ca1a63d846864ac2
+--- /dev/null
++++ b/apps/web/public/ecc-icon.svg
+@@ -0,0 +1,6 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
++  <title id="title">ECC</title>
++  <rect width="128" height="128" rx="28" fill="#111827"/>
++  <path d="M26 39h55v13H42v12h34v12H42v13h40v13H26V39Z" fill="#F59E0B"/>
++  <path d="M83 39h19v13H83V39Zm0 25h19v13H83V64Zm0 25h19v13H83V89Z" fill="#E07856"/>
++</svg>
+diff --git a/apps/web/public/manifest.webmanifest b/apps/web/public/manifest.webmanifest
+index 26d1c2e0d38a0557683973879497501223f522cd..c1271606a3b4a78d34e22817359089deefb68ae9 100644
+--- a/apps/web/public/manifest.webmanifest
++++ b/apps/web/public/manifest.webmanifest
+@@ -3,2 +3,2 @@
+-  "name": "T3 Code",
+-  "short_name": "T3 Code",
++  "name": "ECC 工作台",
++  "short_name": "ECC",
+@@ -12,19 +12,3 @@
+-      "src": "/favicon-32x32.png",
+-      "sizes": "32x32",
+-      "type": "image/png"
+-    },
+-    {
+-      "src": "/apple-touch-icon.png",
+-      "sizes": "180x180",
+-      "type": "image/png"
+-    },
+-    {
+-      "src": "/icon-192x192.png",
+-      "sizes": "192x192",
+-      "type": "image/png",
+-      "purpose": "any"
+-    },
+-    {
+-      "src": "/icon-512x512.png",
+-      "sizes": "512x512",
+-      "type": "image/png",
++      "src": "/ecc-icon.svg",
++      "sizes": "any",
++      "type": "image/svg+xml",
+diff --git a/apps/web/src/branding.ts b/apps/web/src/branding.ts
+index bf5b76f0dd1b7a4dd698ea943eaa0cc0520c2b82..f1b6935cdec89cf16edd21339a931da95c3e4f0a 100644
+--- a/apps/web/src/branding.ts
++++ b/apps/web/src/branding.ts
+@@ -22 +22 @@ export const HOSTED_APP_CHANNEL_LABEL = resolveHostedAppChannelLabel(HOSTED_APP_
+-export const APP_BASE_NAME = injectedDesktopAppBranding?.baseName ?? "T3 Code";
++export const APP_BASE_NAME = injectedDesktopAppBranding?.baseName ?? "ECC 工作台";
+diff --git a/apps/web/src/components/ChatMarkdown.tsx b/apps/web/src/components/ChatMarkdown.tsx
+index f41cc0375bee250fd0ee13a9bb71ec35a533cfef..c75bc99927defc9dc9ecbcc7738aa51ca36224d1 100644
+--- a/apps/web/src/components/ChatMarkdown.tsx
++++ b/apps/web/src/components/ChatMarkdown.tsx
+@@ -456 +456 @@ function markdownServerConfigFields(config: ServerConfig | null) {
+-    issuesEnabled: config?.environment.capabilities.issues === true,
++    issuesEnabled: false,
+diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
+index b720e53e828d0628f8643484370107b9013950b6..21cc78325ac9a5eadd54e339b80ad56a74f89a65 100644
+--- a/apps/web/src/components/ChatView.tsx
++++ b/apps/web/src/components/ChatView.tsx
+@@ -87 +87 @@ import {
+-  ProviderInteractionMode,
++  type ProviderInteractionMode,
+@@ -89 +89 @@ import {
+-  RuntimeMode,
++  type RuntimeMode,
+@@ -3058 +3058 @@ export default function ChatView(props: ChatViewProps) {
+-  const { onConfirmRevertStable, onForkFromRunStable, onRevertTimelineTurnStable } =
++  const { onConfirmRevertStable, onRevertTimelineTurnStable } =
+@@ -3486 +3486 @@ export default function ChatView(props: ChatViewProps) {
+-      issuesSupported={serverConfig?.environment.capabilities.issues === true}
++      issuesSupported={false}
+@@ -3725,2 +3724,0 @@ export default function ChatView(props: ChatViewProps) {
+-                  // A fork would promote the side chat.
+-                  {...(embedded ? {} : { onForkFromRun: onForkFromRunStable })}
+diff --git a/apps/web/src/components/CommandPalette.tsx b/apps/web/src/components/CommandPalette.tsx
+index cf8edc293b7b09e39c8ff796e94426f82aefa301..20fcfc6d6c5c911cbce0ffacb85321c435f5db39 100644
+--- a/apps/web/src/components/CommandPalette.tsx
++++ b/apps/web/src/components/CommandPalette.tsx
+@@ -64 +63,0 @@ import {
+-  BugIcon,
+@@ -82 +80,0 @@ import {
+-  PlugIcon,
+@@ -275 +273 @@ import { openGuestShareDialog } from "./chat/guestShareDialogState";
+-import { openUseInAnotherApp } from "./mcp/UseInAnotherAppDialog";
++
+@@ -294,2 +292,2 @@ import { readPullRequestListPreferences } from "~/components/pullRequest/pullReq
+-import { readIssueListPreferences } from "~/components/issue/issueListPreferences";
+-import { IssueGlyph } from "~/components/issue/issuePresentation";
++
++
+@@ -1408,11 +1406 @@ function OpenCommandPaletteDialog(props: {
+-  if (triageEnvironmentId !== null && canTriage) {
+-    actionItems.push({
+-      kind: "action",
+-      value: "action:triage",
+-      searchTerms: ["triage", "bug", "issue", "report", "broken", "debug", "help", "support"],
+-      title: gt("Triage an issue"),
+-      description: gt("An agent investigates a T3 Code problem and helps file an issue"),
+-      icon: <BugIcon className={ITEM_ICON_CLASS} />,
+-      run: () => startTriage(triageEnvironmentId),
+-    });
+-  }
++
+@@ -1721,16 +1708,0 @@ function OpenCommandPaletteDialog(props: {
+-  if (
+-    environments.some(
+-      (environment) => environment.serverConfig?.environment.capabilities.issues === true,
+-    )
+-  ) {
+-    actionItems.push({
+-      kind: "action",
+-      value: "action:issues",
+-      searchTerms: ["issues", "issue", "bugs", "tracker", "github", "triage"],
+-      title: gt("Open issues"),
+-      icon: <IssueGlyph.issue className={ITEM_ICON_CLASS} />,
+-      run: async () => {
+-        await navigate({ to: "/issues", search: readIssueListPreferences() });
+-      },
+-    });
+-  }
+@@ -1738,27 +1710,2 @@ function OpenCommandPaletteDialog(props: {
+-  actionItems.push({
+-    kind: "action",
+-    value: "action:use-in-another-app",
+-    searchTerms: [
+-      "mcp",
+-      "connector",
+-      "another app",
+-      "poke",
+-      "claude",
+-      "chatgpt",
+-      "grok",
+-      "muse",
+-      "instinct",
+-      "openclaw",
+-      "hermes",
+-    ],
+-    title: gt("Use T3 Code in another app (MCP)"),
+-    icon: <PlugIcon className={ITEM_ICON_CLASS} />,
+-    run: async () => {
+-      openUseInAnotherApp(
+-        currentProjectEnvironmentId ??
+-          (paletteRouteTarget?.kind === "server"
+-            ? paletteRouteTarget.threadRef.environmentId
+-            : null),
+-      );
+-    },
+-  });
++
++
+diff --git a/apps/web/src/components/GitHubStarPrompt.tsx b/apps/web/src/components/GitHubStarPrompt.tsx
+index 097289d9829ced2511319968e22f5258ce63970e..df571edc3c4b42e63263611f9754956de52bd548 100644
+--- a/apps/web/src/components/GitHubStarPrompt.tsx
++++ b/apps/web/src/components/GitHubStarPrompt.tsx
+@@ -1,5 +1 @@
+-import { type EnvironmentId, SourceControlProviderKind } from "@t3tools/contracts";
+-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+-import * as Schema from "effect/Schema";
+-import { msg } from "gt-react";
+-import { StarIcon } from "lucide-react";
++import type { EnvironmentId } from "@t3tools/contracts";
+@@ -7,166 +3,2 @@ import { StarIcon } from "lucide-react";
+-import { m } from "../i18n/messages";
+-import { getLocalStorageItem, setLocalStorageItem } from "../hooks/useLocalStorage";
+-import { readLocalApi } from "../localApi";
+-import { appAtomRegistry } from "../rpc/atomRegistry";
+-import { sourceControlEnvironment } from "../state/sourceControl";
+-import { toastManager } from "./ui/toast";
+-
+-// Separate keys so a count written by another tab can never undo a dismissal.
+-const SENT_KEY = "t3code:github-star-prompt:sent";
+-const DISMISSED_KEY = "t3code:github-star-prompt:dismissed";
+-const REPOSITORY = "pingdotgg/t3code";
+-const PROMPTS_BEFORE_ASKING = 5;
+-const IDLE_MS = 30_000;
+-// User-driven actions (send, navigate, type, scroll) start with one of these; touch fires pointerdown.
+-const ACTIVITY_EVENTS = ["pointerdown", "keydown", "wheel", "focus"] as const;
+-
+-let shownThisSession = false;
+-
+-function dismiss() {
+-  try {
+-    setLocalStorageItem(DISMISSED_KEY, true, Schema.Boolean);
+-  } catch {}
+-}
+-
+-// Every close path, including both buttons, runs `onClose`, which saves the dismissal.
+-function showStarPrompt(environmentId: EnvironmentId) {
+-  const close = () => toastManager.close(id);
+-  const openInBrowser = () => {
+-    close();
+-    void readLocalApi()
+-      ?.shell.openExternal(`https://github.com/${REPOSITORY}`)
+-      .catch(() => undefined);
+-  };
+-  const starInPlace = async () => {
+-    toastManager.update(id, { actionProps: { children: m(msg("Starring…")), disabled: true } });
+-    if (await starRepository(environmentId)) {
+-      // Thank them in place: a closing and opening toast would slide under the confetti.
+-      dismiss();
+-      toastManager.update(id, {
+-        type: "success",
+-        title: m(msg("Thanks for the star!")),
+-        description: m(msg("It really helps T3 Code grow.")),
+-        timeout: 5_000,
+-        actionProps: undefined,
+-        data: {},
+-      });
+-      celebrate();
+-      return;
+-    }
+-    // Browsers block new tabs once the click's activation expires; desktop opens through its bridge.
+-    if (window.desktopBridge || navigator.userActivation?.isActive !== false)
+-      return openInBrowser();
+-    toastManager.update(id, {
+-      actionProps: { children: m(msg("Open GitHub")), onClick: openInBrowser },
+-    });
+-  };
+-  const id = toastManager.add({
+-    title: m(msg("Enjoying T3 Code?")),
+-    description: m(msg("Give us a star on GitHub to let us know!")),
+-    timeout: 0,
+-    onClose: dismiss,
+-    actionProps: { children: m(msg("Star on GitHub")), onClick: () => void starInPlace() },
+-    data: {
+-      actionLayout: "stacked-end",
+-      leadingIcon: <StarIcon aria-hidden className="size-4 text-warning-foreground" />,
+-      secondaryActionProps: { children: m(msg("Dismiss")), onClick: close },
+-      secondaryActionVariant: "ghost",
+-    },
+-  });
+-}
+-
+-// One burst out of the toast. The library loads only here, and its canvas stops when done.
+-function celebrate() {
+-  void import("canvas-confetti")
+-    .then(({ default: confetti }) =>
+-      confetti({
+-        particleCount: 160,
+-        spread: 360,
+-        startVelocity: 38,
+-        gravity: 1.6,
+-        ticks: 140,
+-        origin: { x: 0.83, y: 0.15 },
+-        disableForReducedMotion: true,
+-      }),
+-    )
+-    .catch(() => undefined);
+-}
+-
+-// Resolves after IDLE_MS without input while this window has focus.
+-function waitForIdle() {
+-  return new Promise<void>((resolve) => {
+-    let timer: ReturnType<typeof setTimeout> | undefined;
+-    const restart = () => {
+-      clearTimeout(timer);
+-      timer = setTimeout(() => {
+-        // Input inside another app or an embedded frame never reaches us; the next focus restarts.
+-        if (!document.hasFocus() || document.activeElement?.matches("iframe, webview")) return;
+-        for (const type of ACTIVITY_EVENTS) window.removeEventListener(type, restart, true);
+-        resolve();
+-      }, IDLE_MS);
+-    };
+-    for (const type of ACTIVITY_EVENTS) {
+-      window.addEventListener(type, restart, { capture: true, passive: true });
+-    }
+-    restart();
+-  });
+-}
+-
+-// The server's GitHub account stands in for the user's; it may not be theirs on a shared server.
+-const starInput = (environmentId: EnvironmentId) => ({
+-  environmentId,
+-  input: {
+-    provider: SourceControlProviderKind.make("github"),
+-    host: "github.com",
+-    repository: REPOSITORY,
+-  },
+-});
+-
+-async function alreadyStarred(environmentId: EnvironmentId) {
+-  const result = await runAtomCommand(
+-    appAtomRegistry,
+-    sourceControlEnvironment.checkStarred,
+-    starInput(environmentId),
+-    { label: "check GitHub star", reportFailure: false, reportDefect: false },
+-  );
+-  return result._tag === "Success" ? result.value : undefined;
+-}
+-
+-async function starRepository(environmentId: EnvironmentId) {
+-  const result = await runAtomCommand(
+-    appAtomRegistry,
+-    sourceControlEnvironment.star,
+-    starInput(environmentId),
+-    { label: "star on GitHub", reportFailure: false, reportDefect: false },
+-  );
+-  return result._tag === "Success" && result.value;
+-}
+-
+-/**
+- * Counts a sent prompt. After more than five, asks once per session for a star until dismissed,
+- * unless the environment's GitHub account already starred the repo. Waits until the user is idle.
+- */
+-export async function recordPromptSent(environmentId: EnvironmentId): Promise<void> {
+-  if (shownThisSession) return;
+-  try {
+-    if (getLocalStorageItem(DISMISSED_KEY, Schema.Boolean)) return;
+-    const sent = (getLocalStorageItem(SENT_KEY, Schema.Number) ?? 0) + 1;
+-    setLocalStorageItem(SENT_KEY, sent, Schema.Number);
+-    if (sent <= PROMPTS_BEFORE_ASKING) return;
+-  } catch {
+-    // Storage that cannot be read or written could not keep a dismissal, so never ask.
+-    return;
+-  }
+-  shownThisSession = true;
+-  const starred = await alreadyStarred(environmentId);
+-  if (starred === undefined) return;
+-  if (starred) return dismiss();
+-  await waitForIdle();
+-  try {
+-    // Another tab can dismiss while the check or the idle wait runs.
+-    if (getLocalStorageItem(DISMISSED_KEY, Schema.Boolean)) return;
+-  } catch {
+-    return;
+-  }
+-  showStarPrompt(environmentId);
+-}
++/** This deployment does not solicit actions against the upstream repository. */
++export async function recordPromptSent(_environmentId: EnvironmentId): Promise<void> {}
+diff --git a/apps/web/src/components/ServerUpdateAction.tsx b/apps/web/src/components/ServerUpdateAction.tsx
+index a3c0ad31a6995a604304a253d6dfbbc9790fdf9d..3df634d70a1cbc0433e16bf4bc750ff3c738a927 100644
+--- a/apps/web/src/components/ServerUpdateAction.tsx
++++ b/apps/web/src/components/ServerUpdateAction.tsx
+@@ -1,10 +1 @@
+-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+-import { useAtomValue } from "@effect/atom-react";
+-import {
+-  AuthEnvironmentMaintainScope,
+-  type AuthSessionState,
+-  sessionGrantsScope,
+-} from "@t3tools/contracts";
+-import { managedUpdatesDenial } from "@t3tools/client-runtime/contract-labels";
+-import type { AsyncResult } from "effect/reactivity";
+-import { environmentSession } from "~/state/session";
++import type { ServerUpdateStage, ServerUpdateState } from "@t3tools/client-runtime/state/server";
+@@ -11,0 +3 @@ import type {
++  AuthSessionState,
+@@ -17,14 +9,3 @@ import type {
+-import {
+-  serverUpdateFailureText,
+-  type ServerUpdateStage,
+-  type ServerUpdateState,
+-} from "@t3tools/client-runtime/state/server";
+-import {
+-  isAtomCommandInterrupted,
+-  settlePromise,
+-  squashAtomCommandFailure,
+-} from "@t3tools/client-runtime/state/runtime";
+-import { CircleArrowUpIcon } from "lucide-react";
+-import { type ComponentProps, useRef, useState } from "react";
+-import { msg, T, useGT, useMessages } from "gt-react";
+-import { m, type MessageResolver } from "../i18n/messages";
++import type { AsyncResult } from "effect/reactivity";
++import { msg } from "gt-react";
++import type { ComponentProps } from "react";
+@@ -32,14 +13,2 @@ import { m, type MessageResolver } from "../i18n/messages";
+-import { requestConfirmDialog } from "~/confirmDialog";
+-import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
+-import { serverEnvironment, updateOutdatedServer } from "~/state/server";
+-import { appAtomRegistry } from "~/rpc/atomRegistry";
+-import { useAtomCommand } from "~/state/use-atom-command";
+-import { useServerConfigs } from "~/state/entities";
+-import { useManagedPolicy } from "~/state/managedPolicy";
+-import { environmentPresentations } from "~/state/presentation";
+-import { ManagedControl } from "./ManagedPolicy";
+-import { manualServerUpdateCommand } from "~/versionSkew";
+-import { crossesReleaseTrack } from "@t3tools/shared/cliRelease";
+-import { Button } from "./ui/button";
+-import { toastManager } from "./ui/toast";
+-import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
++import { m, type MessageResolver } from "../i18n/messages";
++import type { Button } from "./ui/button";
+@@ -52 +20,0 @@ const UPDATE_STAGE_LABELS: Record<ServerUpdateStage, string> = {
+-const pendingUpdateEnvironmentIds = new Set<EnvironmentId>();
+@@ -61,38 +28,0 @@ export function serverUpdateStageLabel(
+-/** Why the environment's policy refuses server updates, read outside render. */
+-function readUpdatesDenial(environmentId: EnvironmentId): string | undefined {
+-  return managedUpdatesDenial(
+-    appAtomRegistry.get(environmentPresentations.serverConfigsAtom).get(environmentId)
+-      ?.managedPolicy,
+-    m,
+-  );
+-}
+-
+-/** Hosts refuse a Stable/Nightly crossing outside a track switch, which checks the database first. */
+-function refusedCrossing(
+-  target: {
+-    readonly selfUpdate: ServerSelfUpdateCapability | null;
+-    readonly targetVersion: string;
+-    readonly channel?: DesktopUpdateChannel | undefined;
+-  },
+-  serverVersion: string | undefined,
+-): boolean {
+-  return (
+-    target.channel === undefined &&
+-    target.selfUpdate !== null &&
+-    serverVersion !== undefined &&
+-    crossesReleaseTrack(serverVersion, target.targetVersion)
+-  );
+-}
+-
+-function CrossTrackNote() {
+-  return (
+-    <span className="text-muted-foreground text-xs">
+-      <T>Switch tracks in About → Update track</T>
+-    </span>
+-  );
+-}
+-
+-function updateFailureMessage(error: unknown): string {
+-  return thrownErrorMessage(error, m) ?? m(msg("Server update failed."));
+-}
+-
+@@ -106 +35,0 @@ export interface ServerUpdateTarget {
+-  /** Set only by a track switch; the host's desktop app moves to this track. */
+@@ -108 +36,0 @@ export interface ServerUpdateTarget {
+-  /** A track switch's checked release migration; the host re-checks its own database. */
+@@ -110 +37,0 @@ export interface ServerUpdateTarget {
+-  /** The host already runs its track's newest build and only saves the track. */
+@@ -123 +50 @@ export type ServerUpdateOutcome =
+-/** Toasts its success or failure unless `quiet`; never rejects. */
++// ECC installs a pinned runtime alongside its web client. The workbench never updates that runtime.
+@@ -125 +51,0 @@ export function useServerUpdate() {
+-  const updateServer = useAtomCommand(serverEnvironment.updateServer, { reportFailure: false });
+@@ -127,60 +53,3 @@ export function useServerUpdate() {
+-    target: ServerUpdateTarget,
+-    { quiet = false }: { readonly quiet?: boolean } = {},
+-  ): Promise<ServerUpdateOutcome> => {
+-    const { environmentId, serverLabel, selfUpdate, targetVersion } = target;
+-    const denial = readUpdatesDenial(environmentId);
+-    if (denial !== undefined) {
+-      if (!quiet) {
+-        toastManager.add({
+-          type: "error",
+-          title: m(msg("{serverLabel} not updated", { serverLabel })),
+-          description: denial,
+-        });
+-      }
+-      return { status: "failed", message: denial };
+-    }
+-    if (
+-      !canUpdateServer(appAtomRegistry.get(environmentSession.sessionStateAtom(environmentId))) ||
+-      pendingUpdateEnvironmentIds.has(environmentId)
+-    )
+-      return { status: "skipped" };
+-    pendingUpdateEnvironmentIds.add(environmentId);
+-    const result = await updateServer({
+-      environmentId,
+-      input: {
+-        targetVersion,
+-        ...(target.channel === undefined ? {} : { channel: target.channel }),
+-        ...(target.targetDatabaseMigration === undefined
+-          ? {}
+-          : { targetDatabaseMigration: target.targetDatabaseMigration }),
+-      },
+-    });
+-    pendingUpdateEnvironmentIds.delete(environmentId);
+-    if (result._tag === "Failure") {
+-      if (isAtomCommandInterrupted(result)) return { status: "skipped" };
+-      const message = updateFailureMessage(squashAtomCommandFailure(result));
+-      if (!quiet) {
+-        toastManager.add({
+-          type: "error",
+-          title: m(msg("{serverLabel} update failed", { serverLabel })),
+-          description: message,
+-        });
+-      }
+-      return { status: "failed", message };
+-    }
+-    if (!quiet) {
+-      toastManager.add({
+-        type: "success",
+-        title: m(msg("{serverLabel} updated", { serverLabel })),
+-        description:
+-          selfUpdate === "desktop-managed"
+-            ? m(
+-                msg("Desktop app relaunched on {version}.", {
+-                  version: result.value.targetVersion,
+-                }),
+-              )
+-            : m(msg("Reconnected on t3@{version}.", { version: result.value.targetVersion })),
+-      });
+-    }
+-    return { status: "updated" };
+-  };
++    _target: ServerUpdateTarget,
++    _options?: { readonly quiet?: boolean },
++  ): Promise<ServerUpdateOutcome> => ({ status: "skipped" });
+@@ -189,59 +58,2 @@ export function useServerUpdate() {
+-export function ServerUpdatesAction({
+-  targets,
+-  label,
+-  variant = "outline",
+-  size = "xs",
+-  className,
+-}: UpdateButtonProps & {
+-  readonly targets: ReadonlyArray<ServerUpdateTarget>;
+-}) {
+-  const gt = useGT();
+-  const messages = useMessages();
+-  const update = useServerUpdate();
+-  const serverConfigs = useServerConfigs();
+-  const pending = useRef(false);
+-  const [isPending, setIsPending] = useState(false);
+-  const eligible = targets.filter(
+-    (target) =>
+-      target.selfUpdate !== null &&
+-      (target.selfUpdate !== "desktop-managed" || target.desktopAppUpdate) &&
+-      managedUpdatesDenial(serverConfigs.get(target.environmentId)?.managedPolicy, messages) ===
+-        undefined &&
+-      !refusedCrossing(target, serverConfigs.get(target.environmentId)?.environment.serverVersion),
+-  );
+-  const handleUpdate = async () => {
+-    if (pending.current) return;
+-    pending.current = true;
+-    setIsPending(true);
+-    await settlePromise(async () => {
+-      const available = eligible.filter(
+-        (target) => !pendingUpdateEnvironmentIds.has(target.environmentId),
+-      );
+-      const desktopTargets = available.filter((target) => target.selfUpdate === "desktop-managed");
+-      if (desktopTargets.length > 0) {
+-        const confirmed =
+-          (await requestConfirmDialog(
+-            gt(
+-              "Update the T3 Code desktop apps on {servers}? They will close and relaunch on those machines.",
+-              { servers: desktopTargets.map((target) => target.serverLabel).join(", ") },
+-            ),
+-            { initialFocus: "confirm" },
+-          )) ?? true;
+-        if (!confirmed) return;
+-      }
+-      await Promise.all(available.map((target) => update(target)));
+-    });
+-    pending.current = false;
+-    setIsPending(false);
+-  };
+-  return (
+-    <Button
+-      size={size}
+-      variant={variant}
+-      className={className}
+-      disabled={isPending || eligible.length === 0}
+-      onClick={() => void handleUpdate()}
+-    >
+-      {label ?? gt("Update all")}
+-    </Button>
+-  );
++export function canUpdateServer(_session: AsyncResult.AsyncResult<AuthSessionState, unknown>) {
++  return false;
+@@ -250,5 +62,4 @@ export function ServerUpdatesAction({
+-export function canUpdateServer(
+-  result: AsyncResult.AsyncResult<AuthSessionState, unknown>,
+-): boolean {
+-  if (result._tag !== "Success" || !result.value.authenticated) return false;
+-  return sessionGrantsScope(result.value, AuthEnvironmentMaintainScope);
++export function ServerUpdatesAction(
++  _props: UpdateButtonProps & { readonly targets: ReadonlyArray<ServerUpdateTarget> },
++) {
++  return null;
+@@ -257,27 +68,4 @@ export function canUpdateServer(
+-export function ServerUpdateProgress({
+-  state,
+-}: {
+-  readonly state: Exclude<ServerUpdateState, { status: "idle" }>;
+-}) {
+-  const messages = useMessages();
+-  if (state.status === "failed") {
+-    return (
+-      <div className="mt-1 flex min-w-0 items-center gap-2 text-xs text-destructive" role="alert">
+-        <span className="size-1.5 shrink-0 rounded-full bg-destructive" aria-hidden="true" />
+-        <Tooltip>
+-          <TooltipTrigger
+-            render={
+-              <span className="min-w-0 truncate">{serverUpdateFailureText(state, messages)}</span>
+-            }
+-          />
+-          <TooltipPopup side="top">{serverUpdateFailureText(state, messages)}</TooltipPopup>
+-        </Tooltip>
+-      </div>
+-    );
+-  }
+-  return (
+-    <div className="mt-1 flex items-center gap-2 text-xs font-medium text-foreground">
+-      <span className="size-1.5 shrink-0 rounded-full bg-foreground" aria-hidden="true" />
+-      <span>{serverUpdateStageLabel(state.stage, messages)}</span>
+-    </div>
+-  );
++export function ServerUpdateProgress(
++  _props: { readonly state: Exclude<ServerUpdateState, { status: "idle" }> },
++) {
++  return null;
+@@ -286,161 +74,2 @@ export function ServerUpdateProgress({
+-/** client-runtime owns self-updates so unmounting during reconnect preserves operation state. */
+-export function ServerUpdateAction({
+-  environmentId,
+-  serverLabel,
+-  selfUpdate,
+-  installation,
+-  desktopAppUpdate = false,
+-  targetVersion,
+-  channel,
+-  label,
+-  variant = "outline",
+-  size = "xs",
+-  className,
+-  appearance = "button",
+-}: ServerUpdateTarget & UpdateButtonProps) {
+-  const gt = useGT();
+-  const messages = useMessages();
+-  const isDesktopAppUpdate = selfUpdate === "desktop-managed";
+-  const serverVersion = useServerConfigs().get(environmentId)?.environment.serverVersion;
+-  const sessionStateAtom = environmentSession.sessionStateAtom(environmentId);
+-  const canUpdate = useAtomValue(sessionStateAtom, canUpdateServer);
+-  const updatesDenial = managedUpdatesDenial(useManagedPolicy(environmentId), messages);
+-  const update = useServerUpdate();
+-  const updatesInstall =
+-    installation?.kind === "npm-global" || installation?.kind === "t3-launcher";
+-  const { copyToClipboard } = useCopyToClipboard<{ command: string }>({
+-    target: updatesInstall
+-      ? {
+-          target: "update command",
+-          unavailableMessage: msg("Clipboard API is unavailable while copying update command."),
+-          failureMessage: msg("Failed to copy update command to the clipboard."),
+-        }
+-      : {
+-          target: "relaunch command",
+-          unavailableMessage: msg("Clipboard API is unavailable while copying relaunch command."),
+-          failureMessage: msg("Failed to copy relaunch command to the clipboard."),
+-        },
+-    onCopy: ({ command }) => {
+-      toastManager.add({
+-        type: "success",
+-        title: updatesInstall ? gt("Update command copied") : gt("Relaunch command copied"),
+-        description: updatesInstall
+-          ? gt("Run `{command}` on {serverLabel}, then restart t3 with your usual options.", {
+-              command,
+-              serverLabel,
+-            })
+-          : gt(
+-              "Stop t3 on {serverLabel}, then relaunch with `{command}` using the same subcommand and options. This does not update an installed t3 command.",
+-              { command, serverLabel },
+-            ),
+-      });
+-    },
+-    onError: (error) => {
+-      toastManager.add({
+-        type: "error",
+-        title: gt("Could not copy update command"),
+-        description: error.message,
+-      });
+-    },
+-  });
+-
+-  const handleUpdate = async () => {
+-    if (
+-      !canUpdateServer(appAtomRegistry.get(sessionStateAtom)) ||
+-      pendingUpdateEnvironmentIds.has(environmentId)
+-    ) {
+-      return;
+-    }
+-    if (isDesktopAppUpdate) {
+-      const confirmed =
+-        (await requestConfirmDialog(
+-          gt(
+-            "Update the T3 Code desktop app that runs the {serverLabel}? It will close and relaunch on that machine.",
+-            { serverLabel },
+-          ),
+-          { initialFocus: "confirm" },
+-        )) ?? true;
+-      if (!confirmed) {
+-        return;
+-      }
+-    }
+-    if (!canUpdateServer(appAtomRegistry.get(sessionStateAtom))) return;
+-    await update({
+-      environmentId,
+-      serverLabel,
+-      selfUpdate,
+-      desktopAppUpdate,
+-      targetVersion,
+-    });
+-  };
+-
+-  if (updatesDenial !== undefined) {
+-    return appearance === "icon" ? (
+-      <ManagedControl reason={updatesDenial}>
+-        <Button size="icon-xs" variant="ghost-muted" aria-label={updatesDenial} disabled>
+-          <CircleArrowUpIcon className="size-3.5" />
+-        </Button>
+-      </ManagedControl>
+-    ) : (
+-      <span className="text-muted-foreground text-xs">{updatesDenial}</span>
+-    );
+-  }
+-
+-  if (selfUpdate === "desktop-managed" && !desktopAppUpdate) {
+-    return (
+-      <span className="text-muted-foreground text-xs">
+-        <T>Update the desktop app on that machine to update this server.</T>
+-      </span>
+-    );
+-  }
+-
+-  if (refusedCrossing({ selfUpdate, targetVersion, channel }, serverVersion)) {
+-    return <CrossTrackNote />;
+-  }
+-
+-  const manualCommand =
+-    selfUpdate === null ? manualServerUpdateCommand(targetVersion, installation) : null;
+-  const actionLabel =
+-    manualCommand !== null
+-      ? updatesInstall
+-        ? gt("Copy update command")
+-        : gt("Copy relaunch command")
+-      : (label ?? gt("Update", { $context: "verb, updates the server" }));
+-  const onClick =
+-    manualCommand !== null
+-      ? () => copyToClipboard(manualCommand, { command: manualCommand })
+-      : () => void handleUpdate();
+-
+-  if (appearance === "icon") {
+-    return (
+-      <Tooltip>
+-        <TooltipTrigger
+-          render={
+-            <Button
+-              size="icon-xs"
+-              variant="ghost-muted"
+-              className={className}
+-              aria-label={gt("{action} for {serverLabel}", { action: actionLabel, serverLabel })}
+-              disabled={manualCommand === null && !canUpdate}
+-              onClick={onClick}
+-            />
+-          }
+-        >
+-          <CircleArrowUpIcon className="size-3.5" />
+-        </TooltipTrigger>
+-        <TooltipPopup side="top">{actionLabel}</TooltipPopup>
+-      </Tooltip>
+-    );
+-  }
+-
+-  return (
+-    <Button
+-      size={size}
+-      variant={variant}
+-      className={className}
+-      disabled={manualCommand === null && !canUpdate}
+-      onClick={onClick}
+-    >
+-      {actionLabel}
+-    </Button>
+-  );
++export function ServerUpdateAction(_props: ServerUpdateTarget & UpdateButtonProps) {
++  return null;
+@@ -449,8 +78 @@ export function ServerUpdateAction({
+-/** Read the host descriptor's version because the host never delivers server config. */
+-export function OutdatedServerUpdateAction({
+-  environmentId,
+-  serverLabel,
+-  fromVersion,
+-  targetVersion,
+-  label,
+-}: {
++export function OutdatedServerUpdateAction(_props: {
+@@ -463,34 +85 @@ export function OutdatedServerUpdateAction({
+-  const gt = useGT();
+-  const update = useAtomCommand(updateOutdatedServer, { reportFailure: false });
+-  const handleUpdate = async () => {
+-    if (pendingUpdateEnvironmentIds.has(environmentId)) return;
+-    pendingUpdateEnvironmentIds.add(environmentId);
+-    const result = await update({
+-      environmentId,
+-      input: { targetVersion },
+-      ...(fromVersion === undefined ? {} : { fromVersion }),
+-    });
+-    pendingUpdateEnvironmentIds.delete(environmentId);
+-    if (result._tag === "Failure") {
+-      if (isAtomCommandInterrupted(result)) return;
+-      toastManager.add({
+-        type: "error",
+-        title: m(msg("{serverLabel} update failed", { serverLabel })),
+-        description: updateFailureMessage(squashAtomCommandFailure(result)),
+-      });
+-      return;
+-    }
+-    toastManager.add({
+-      type: "success",
+-      title: m(msg("{serverLabel} updated", { serverLabel })),
+-      description: m(msg("Reconnected on t3@{version}.", { version: result.value.targetVersion })),
+-    });
+-  };
+-  if (fromVersion !== undefined && crossesReleaseTrack(fromVersion, targetVersion)) {
+-    return <CrossTrackNote />;
+-  }
+-  return (
+-    <Button size="xs" variant="outline" onClick={() => void handleUpdate()}>
+-      {label ?? gt("Update", { $context: "verb, updates the server" })}
+-    </Button>
+-  );
++  return null;
+diff --git a/apps/web/src/components/T3Wordmark.tsx b/apps/web/src/components/T3Wordmark.tsx
+index d0882a5dd61e3c4dd8d0f0a63cc8044a949504e6..9fe84f4d1e9419ff87cbe59e2d4b637334c46b33 100644
+--- a/apps/web/src/components/T3Wordmark.tsx
++++ b/apps/web/src/components/T3Wordmark.tsx
+@@ -2,0 +3 @@ import type { SVGProps } from "react";
++/** ECC wordmark used throughout the independently maintained workbench. */
+@@ -4,8 +5 @@ export function T3Wordmark(props: SVGProps<SVGSVGElement>) {
+-  return (
+-    <svg {...props} viewBox="15.5309 37 94.3941 56.96" xmlns="http://www.w3.org/2000/svg">
+-      <path
+-        d="M33.4509 93V47.56H15.5309V37H64.3309V47.56H46.4109V93H33.4509ZM86.7253 93.96C82.832 93.96 78.9653 93.4533 75.1253 92.44C71.2853 91.3733 68.032 89.88 65.3653 87.96L70.4053 78.04C72.5386 79.5867 75.0186 80.8133 77.8453 81.72C80.672 82.6267 83.5253 83.08 86.4053 83.08C89.6586 83.08 92.2186 82.44 94.0853 81.16C95.952 79.88 96.8853 78.12 96.8853 75.88C96.8853 73.7467 96.0586 72.0667 94.4053 70.84C92.752 69.6133 90.0853 69 86.4053 69H80.4853V60.44L96.0853 42.76L97.5253 47.4H68.1653V37H107.365V45.4L91.8453 63.08L85.2853 59.32H89.0453C95.9253 59.32 101.125 60.8667 104.645 63.96C108.165 67.0533 109.925 71.0267 109.925 75.88C109.925 79.0267 109.099 81.9867 107.445 84.76C105.792 87.48 103.259 89.6933 99.8453 91.4C96.432 93.1067 92.0586 93.96 86.7253 93.96Z"
+-        fill="currentColor"
+-      />
+-    </svg>
+-  );
++  return <svg {...props} viewBox="0 0 83 28" xmlns="http://www.w3.org/2000/svg" fill="none"><path d="M2 2h22v5H8v7h14v5H8v6h16v5H2V2Zm45 0h17v5H49v18h15v5H47a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4Zm-17 0h10v5h-8v18h8v5H30a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4Z" fill="currentColor" transform="scale(.9)" /></svg>;
+diff --git a/apps/web/src/components/chat/ThreadDetailsIssueRows.tsx b/apps/web/src/components/chat/ThreadDetailsIssueRows.tsx
+index 5726d1edeca14d7eb14e9eb701b49163a564e8c8..472abad5c57dfc5889b007822932f15fe0839e14 100644
+--- a/apps/web/src/components/chat/ThreadDetailsIssueRows.tsx
++++ b/apps/web/src/components/chat/ThreadDetailsIssueRows.tsx
+@@ -1,2 +1,2 @@
+-import { threadIssueKeyOf, type ScopedThreadRef, type ThreadIssueLink } from "@t3tools/contracts";
+-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
++import { type ScopedThreadRef, type ThreadIssueLink } from "@t3tools/contracts";
++
+@@ -5 +5 @@ import { MessageSquareIcon } from "lucide-react";
+-import { useState, type MouseEvent } from "react";
++import { type MouseEvent } from "react";
+@@ -23 +23 @@ import { PullRequestActorLabel } from "../pullRequest/pullRequestPresentation";
+-import { ThreadDetailsControl, ThreadDetailsMoreButton } from "./ThreadDetailsControl";
++import { ThreadDetailsControl } from "./ThreadDetailsControl";
+@@ -160,26 +160 @@ export function ThreadDetailsIssueRows({
+-  const [expandedThread, setExpandedThread] = useState<string | null>(null);
+-  const threadKey = scopedThreadKey(threadRef);
+-  const expanded = expandedThread === threadKey;
+-  const hasMore = compact && links.length > 1;
+-  const visibleLinks = hasMore && !expanded ? links.slice(0, 1) : links;
+-  return (
+-    <>
+-      {visibleLinks.map((link) => (
+-        <LinkedIssueRow
+-          key={threadIssueKeyOf(link)}
+-          link={link}
+-          threadRef={threadRef}
+-          compact={compact}
+-          mountScope={mountScope}
+-          onOpen={onOpen}
+-        />
+-      ))}
+-      {hasMore ? (
+-        <ThreadDetailsMoreButton
+-          expanded={expanded}
+-          remaining={links.length - 1}
+-          onToggle={() => setExpandedThread(expanded ? null : threadKey)}
+-        />
+-      ) : null}
+-    </>
+-  );
++  return null;
+diff --git a/apps/web/src/components/chat/useAutoBalanceUpdateBanner.tsx b/apps/web/src/components/chat/useAutoBalanceUpdateBanner.tsx
+index 383e7b8fba1df5929dce3a0ff3fabfdaa3faf574..c9edb8a1df43963a80c2f39ed99df05cc0a15e7d 100644
+--- a/apps/web/src/components/chat/useAutoBalanceUpdateBanner.tsx
++++ b/apps/web/src/components/chat/useAutoBalanceUpdateBanner.tsx
+@@ -1,6 +0,0 @@
+-import { T, useGT, useMessages } from "gt-react";
+-import { useAtomValue } from "@effect/atom-react";
+-import type { ServerUpdateState } from "@t3tools/client-runtime/state/server";
+-import { useState } from "react";
+-
+-import { environmentIdsKey } from "~/state/environmentAtomList";
+@@ -8,18 +2 @@ import type { EnvironmentPresentation } from "~/state/environments";
+-import { environmentUpdateStatesAtom } from "~/state/server";
+-import {
+-  buildVersionMismatchDismissalKey,
+-  dismissServerUpdateFailure,
+-  dismissVersionMismatch,
+-  isServerUpdateFailureDismissed,
+-  isVersionMismatchDismissed,
+-  resolveServerConfigVersionMismatch,
+-  resolveServerSelfUpdateCapability,
+-  supportsDesktopAppUpdate,
+-} from "~/versionSkew";
+-import {
+-  ServerUpdateAction,
+-  ServerUpdateProgress,
+-  ServerUpdatesAction,
+-} from "../ServerUpdateAction";
+-import { InlineButton } from "../ui/button";
+-import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
++
+@@ -27 +3,0 @@ import type { ComposerBannerStackItem } from "./ComposerBannerStack";
+-import { ComposerServerUpdateIcon } from "./ComposerServerUpdateStatus";
+@@ -30 +6 @@ export function useAutoBalanceUpdateBanner(
+-  environments: readonly EnvironmentPresentation[],
++  _environments: readonly EnvironmentPresentation[],
+@@ -32,148 +8 @@ export function useAutoBalanceUpdateBanner(
+-  const gt = useGT();
+-  const m = useMessages();
+-  const updateStates = useAtomValue(
+-    environmentUpdateStatesAtom(
+-      environmentIdsKey(environments.map(({ environmentId }) => environmentId)),
+-    ),
+-  );
+-  const states = environments.flatMap((environment, index) => {
+-    const state = updateStates[index];
+-    return state ? [{ environment, state }] : [];
+-  });
+-  const [dismissedNotices, setDismissedNotices] = useState<ReadonlySet<string | ServerUpdateState>>(
+-    () => new Set(),
+-  );
+-  const machines = states.flatMap(({ environment, state }) => {
+-    const mismatch = resolveServerConfigVersionMismatch(environment.serverConfig, m);
+-    const dismissKey = mismatch
+-      ? buildVersionMismatchDismissalKey(environment.environmentId, mismatch)
+-      : null;
+-    if (
+-      state.status === "idle"
+-        ? !mismatch ||
+-          (dismissKey !== null && dismissedNotices.has(dismissKey)) ||
+-          isVersionMismatchDismissed(dismissKey)
+-        : dismissedNotices.has(state) || isServerUpdateFailureDismissed(state)
+-    )
+-      return [];
+-    const selfUpdate = resolveServerSelfUpdateCapability(environment.serverConfig);
+-    const desktopAppUpdate = supportsDesktopAppUpdate(environment.serverConfig);
+-    return [
+-      {
+-        environmentId: environment.environmentId,
+-        serverLabel: environment.label,
+-        selfUpdate,
+-        installation: environment.serverConfig?.environment.capabilities.serverInstallation,
+-        desktopAppUpdate,
+-        targetVersion: state.status === "idle" ? mismatch!.clientVersion : state.targetVersion,
+-        connected: environment.connection.phase === "connected",
+-        remoteUpdate: selfUpdate !== null && (selfUpdate !== "desktop-managed" || desktopAppUpdate),
+-        state,
+-        dismissKey,
+-      },
+-    ];
+-  });
+-  if (machines.length === 0) return null;
+-
+-  const running = machines.filter((machine) => machine.state.status === "running").length;
+-  const failed = machines.filter((machine) => machine.state.status === "failed").length;
+-  const manual = machines.filter((machine) => !machine.remoteUpdate).length;
+-  const targets = machines.filter(
+-    (machine) => machine.connected && machine.remoteUpdate && machine.state.status !== "running",
+-  );
+-  const count = running || failed || machines.length;
+-  const status = running ? "running" : failed ? "failed" : "idle";
+-  const title = running
+-    ? gt("{count, plural, one {Updating {count} machine} other {Updating {count} machines}}", {
+-        count,
+-      })
+-    : failed
+-      ? gt(
+-          "{count, plural, one {Could not update {count} machine} other {Could not update {count} machines}}",
+-          { count },
+-        )
+-      : gt(
+-          "{count, plural, one {Update available for {count} machine} other {Update available for {count} machines}}",
+-          { count },
+-        );
+-  return {
+-    id: `auto-balance-server-updates-${dismissedNotices.size}`,
+-    variant: failed ? "error" : "default",
+-    group: "environment",
+-    icon: <ComposerServerUpdateIcon status={status} />,
+-    title: (
+-      <Popover>
+-        <PopoverTrigger
+-          render={<InlineButton />}
+-          className="max-w-full"
+-          aria-label={gt("{title}. View machines", { title })}
+-        >
+-          <span className="min-w-0 truncate">{title}</span>
+-        </PopoverTrigger>
+-        <PopoverPopup side="top" align="start" width="md">
+-          <div className="space-y-3 text-xs">
+-            {machines.map((machine) => (
+-              <div key={machine.environmentId} className="space-y-1">
+-                <div className="font-medium">{machine.serverLabel}</div>
+-                {machine.state.status !== "idle" ? (
+-                  <ServerUpdateProgress state={machine.state} />
+-                ) : !machine.remoteUpdate ? (
+-                  <>
+-                    <div className="text-muted-foreground">
+-                      <T>Manual update required</T>
+-                    </div>
+-                    <ServerUpdateAction {...machine} />
+-                  </>
+-                ) : (
+-                  <div className="text-muted-foreground">
+-                    {machine.connected
+-                      ? gt("Ready to update to {version}", { version: machine.targetVersion })
+-                      : gt("Reconnect this machine to update")}
+-                  </div>
+-                )}
+-              </div>
+-            ))}
+-          </div>
+-        </PopoverPopup>
+-      </Popover>
+-    ),
+-    description:
+-      manual > 0
+-        ? gt(
+-            "{manual, plural, one {{manual} needs a manual update} other {{manual} need a manual update}}",
+-            { manual },
+-          )
+-        : undefined,
+-    actions:
+-      running === 0 && targets.length > 0 ? (
+-        <ServerUpdatesAction
+-          targets={targets}
+-          variant="ghost"
+-          label={
+-            failed > 0
+-              ? gt("Retry", { $context: "verb, retries the server updates" })
+-              : targets.length === machines.length
+-                ? gt("Update all")
+-                : gt(
+-                    "{count, plural, one {Update {count} machine} other {Update {count} machines}}",
+-                    { count: targets.length },
+-                  )
+-          }
+-        />
+-      ) : undefined,
+-    dismissLabel: gt("Dismiss update notice"),
+-    ...(running
+-      ? {}
+-      : {
+-          onDismiss: () => {
+-            const next = new Set(dismissedNotices);
+-            for (const { state, dismissKey } of machines) {
+-              dismissServerUpdateFailure(state);
+-              dismissVersionMismatch(dismissKey);
+-              if (dismissKey) next.add(dismissKey);
+-              if (state.status === "failed") next.add(state);
+-            }
+-            setDismissedNotices(next);
+-          },
+-        }),
+-  };
++  return null;
+diff --git a/apps/web/src/components/mcp/UseInAnotherAppDialog.tsx b/apps/web/src/components/mcp/UseInAnotherAppDialog.tsx
+index b32d816bd89abd2f09c5306fcaf4ea8bc3111cdc..d1288d54fad65916c94bfe9eca28790feee327b5 100644
+--- a/apps/web/src/components/mcp/UseInAnotherAppDialog.tsx
++++ b/apps/web/src/components/mcp/UseInAnotherAppDialog.tsx
+@@ -75 +75 @@ export function openUseInAnotherApp(environmentId: EnvironmentId | null): void {
+-  appAtomRegistry.set(requestAtom, { environmentId });
++  window.location.assign("/control");
+diff --git a/apps/web/src/components/settings/SettingsPanels.tsx b/apps/web/src/components/settings/SettingsPanels.tsx
+index 10d4e2c6fab5d0cc55332e0a361a4faa789bee32..1173403128601449d7802bbdd2a07ceb55d2f41b 100644
+--- a/apps/web/src/components/settings/SettingsPanels.tsx
++++ b/apps/web/src/components/settings/SettingsPanels.tsx
+@@ -1,3 +0,0 @@
+-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+-import { m as resolveMessage } from "~/i18n/messages";
+-import { useAtomValue } from "@effect/atom-react";
+@@ -11 +7,0 @@ import {
+-  type DesktopUpdateChannel,
+@@ -16 +11,0 @@ import {
+-  type ProviderInstanceId,
+@@ -30,5 +25 @@ import {
+-import {
+-  managedUpdatesDenial,
+-  managedUpdatesMessage,
+-} from "@t3tools/client-runtime/contract-labels";
+-import { desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
++
+@@ -39 +30 @@ import * as Schema from "effect/Schema";
+-import { APP_VERSION, HOSTED_APP_CHANNEL, HOSTED_APP_CHANNEL_LABEL } from "../../branding";
++
+@@ -41,12 +32 @@ import { AboutVersionTitle } from "./AboutVersionTitle";
+-import { CliCommandSettingsRow } from "./CliCommandSettingsRow";
+-import { MobileAppSettingsRow } from "./MobileAppSettingsRow";
+-import {
+-  canCheckForUpdate,
+-  getDesktopUpdateActionError,
+-  getDesktopUpdateButtonTooltip,
+-  getDesktopUpdateDisabledReason,
+-  getDesktopUpdateInstallConfirmationMessage,
+-  installDesktopUpdate,
+-  isDesktopUpdateButtonDisabled,
+-  resolveDesktopUpdateButtonAction,
+-} from "../../components/desktopUpdate.logic";
++
+@@ -56 +36 @@ import { isElectron } from "../../env";
+-import { buildHostedChannelSelectionUrl, type HostedAppChannel } from "../../hostedPairing";
++
+@@ -74 +54 @@ import { SnoozePresetsRow } from "./SnoozePresetsSettings";
+-import { useDesktopUpdateState } from "../../state/desktopUpdate";
++
+@@ -84,5 +64 @@ import { isMacPlatform } from "../../lib/utils";
+-import {
+-  useEnvironmentProviders,
+-  useEnvironments,
+-  usePrimaryEnvironmentId,
+-} from "../../state/environments";
++import { useEnvironmentProviders, usePrimaryEnvironmentId } from "../../state/environments";
+@@ -97 +73 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
+-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
++
+@@ -127,9 +102,0 @@ import { StorageCleanupSections } from "./StorageSettings";
+-import { UpdateTrackSwitchDialog } from "./UpdateTrackSwitchDialog";
+-import { environmentIdsKey } from "~/state/environmentAtomList";
+-import { environmentSessionStatesAtom } from "~/state/session";
+-import { useCheckProviderUpdates } from "../ProviderUpdatesAction";
+-import { canUpdateServer } from "../ServerUpdateAction";
+-import { downloadLocalUpdate } from "../sidebar/SidebarUpdatePill";
+-import { useUpdateEverythingRun } from "../sidebar/updateEverythingRun";
+-import { awaitsTrackSwitch, channelSwitchLabel } from "../sidebar/updateEverything.logic";
+-import { isHostedByThisApp } from "../sidebar/useUpdateEverything";
+@@ -172,307 +138,0 @@ const DEFAULT_DRIVER_KIND = ProviderDriverKind.make("codex");
+-function AboutVersionSection() {
+-  const setting = useSearchableSetting();
+-  const gt = useGT();
+-  const messages = useMessages();
+-  const updateState = useDesktopUpdateState();
+-  const [switchChannel, setSwitchChannel] = useState<DesktopUpdateChannel | null>(null);
+-  const [isUpdateActionPending, setIsUpdateActionPending] = useState(false);
+-  const { environments } = useEnvironments();
+-  const sessionStates = useAtomValue(
+-    environmentSessionStatesAtom(
+-      environmentIdsKey(environments.map(({ environmentId }) => environmentId)),
+-    ),
+-  );
+-  // A second run would replace the first run's progress and local download.
+-  const updateRun = useUpdateEverythingRun();
+-  const checkProviderUpdates = useCheckProviderUpdates();
+-
+-  const hasDesktopBridge = typeof window !== "undefined" && Boolean(window.desktopBridge);
+-  const selectedUpdateChannel = updateState?.channel ?? "latest";
+-  // The desktop updates this machine, whose policy the primary environment reports.
+-  const primaryPolicy = usePrimaryManagedPolicy();
+-  const updatesDenial = hasDesktopBridge
+-    ? managedUpdatesDenial(primaryPolicy, messages)
+-    : undefined;
+-  const nightlyDeniedBy =
+-    hasDesktopBridge && primaryPolicy?.limits?.updates?.allowNightly === false
+-      ? primaryPolicy.organization
+-      : undefined;
+-  const selectedHostedAppChannel = hasDesktopBridge ? null : HOSTED_APP_CHANNEL;
+-  // A switch that failed part way leaves this app or a server on the other track.
+-  // With its updater off, a switch cannot move this app, so it is not counted.
+-  const appOffTrack =
+-    updateState?.enabled !== false && desktopUpdateChannelOf(APP_VERSION) !== selectedUpdateChannel;
+-  const unswitchedMachines =
+-    (appOffTrack ? 1 : 0) +
+-    environments.filter(
+-      (environment, index) =>
+-        environment.connection.phase === "connected" &&
+-        canUpdateServer(sessionStates[index]!) &&
+-        awaitsTrackSwitch(
+-          {
+-            serverConfig: environment.serverConfig,
+-            hostedByThisApp: isHostedByThisApp(environment),
+-          },
+-          selectedUpdateChannel,
+-        ),
+-    ).length;
+-
+-  const handleButtonClick = async () => {
+-    const bridge = window.desktopBridge;
+-    if (!bridge) return;
+-
+-    const action = updateState ? resolveDesktopUpdateButtonAction(updateState) : "none";
+-
+-    if (action === "download") {
+-      void downloadLocalUpdate(bridge, { notifyDownloaded: false });
+-      return;
+-    }
+-
+-    if (action === "install") {
+-      if (isUpdateActionPending) return;
+-      setIsUpdateActionPending(true);
+-      let confirmed = false;
+-      try {
+-        confirmed = await ensureLocalApi().dialogs.confirm(
+-          getDesktopUpdateInstallConfirmationMessage(
+-            updateState ?? { availableVersion: null, downloadedVersion: null },
+-          ),
+-          { initialFocus: "confirm" },
+-        );
+-      } catch (error) {
+-        setIsUpdateActionPending(false);
+-        toastManager.add(
+-          stackedThreadToast({
+-            type: "error",
+-            title: gt("Could not confirm update"),
+-            description:
+-              error instanceof Error
+-                ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
+-                : gt("Update confirmation failed."),
+-          }),
+-        );
+-        return;
+-      }
+-      if (!confirmed) {
+-        setIsUpdateActionPending(false);
+-        return;
+-      }
+-      void installDesktopUpdate(bridge)
+-        .then((result) => {
+-          const actionError = getDesktopUpdateActionError(result);
+-          if (!actionError) return;
+-          toastManager.add(
+-            stackedThreadToast({
+-              type: "error",
+-              title: gt("Could not install update"),
+-              description: actionError,
+-            }),
+-          );
+-        })
+-        .catch((error: unknown) => {
+-          toastManager.add(
+-            stackedThreadToast({
+-              type: "error",
+-              title: gt("Could not install update"),
+-              description:
+-                error instanceof Error
+-                  ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
+-                  : gt("Install failed."),
+-            }),
+-          );
+-        })
+-        .finally(() => setIsUpdateActionPending(false));
+-      return;
+-    }
+-
+-    if (typeof bridge.checkForUpdate !== "function") return;
+-    void checkProviderUpdates();
+-    void bridge
+-      .checkForUpdate()
+-      .then((result) => {
+-        if (!result.checked) {
+-          toastManager.add(
+-            stackedThreadToast({
+-              type: "error",
+-              title: gt("Could not check for updates"),
+-              description:
+-                updatesDenial ??
+-                result.state.message ??
+-                gt("Automatic updates are not available in this build."),
+-            }),
+-          );
+-        }
+-      })
+-      .catch((error: unknown) => {
+-        toastManager.add(
+-          stackedThreadToast({
+-            type: "error",
+-            title: gt("Could not check for updates"),
+-            description:
+-              error instanceof Error
+-                ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
+-                : gt("Update check failed."),
+-          }),
+-        );
+-      });
+-  };
+-
+-  const action = updateState ? resolveDesktopUpdateButtonAction(updateState) : "none";
+-  const buttonTooltip = updateState ? getDesktopUpdateButtonTooltip(updateState, messages) : null;
+-  const buttonDisabled =
+-    action === "none"
+-      ? !canCheckForUpdate(updateState)
+-      : isDesktopUpdateButtonDisabled(updateState);
+-
+-  const actionLabel: Record<string, string> = { download: gt("Download"), install: gt("Install") };
+-  const statusLabel: Record<string, string> = {
+-    checking: gt("Checking…"),
+-    downloading: gt("Downloading…"),
+-    // Off its track, "up to date" only means no switch is pending; Review moves it.
+-    ...(appOffTrack ? {} : { "up-to-date": gt("Up to Date") }),
+-  };
+-  const buttonLabel =
+-    actionLabel[action] ?? statusLabel[updateState?.status ?? ""] ?? gt("Check for Updates");
+-  const description =
+-    action === "download" || action === "install"
+-      ? gt("Update available.")
+-      : (getDesktopUpdateDisabledReason(updateState, updatesDenial, messages) ??
+-        gt("Current version of the application."));
+-
+-  return (
+-    <>
+-      <SettingsRow
+-        id={setting("app-version").id}
+-        title={<AboutVersionTitle />}
+-        description={description}
+-        managed={updatesDenial}
+-        control={
+-          <Tooltip>
+-            <TooltipTrigger
+-              render={
+-                <Button
+-                  size="sm"
+-                  variant="outline"
+-                  disabled={buttonDisabled || isUpdateActionPending}
+-                  onClick={handleButtonClick}
+-                >
+-                  {buttonLabel}
+-                </Button>
+-              }
+-            />
+-            {buttonTooltip ? <TooltipPopup>{buttonTooltip}</TooltipPopup> : null}
+-          </Tooltip>
+-        }
+-      />
+-      {hasDesktopBridge ? (
+-        <SettingsRow
+-          {...setting("update-track")}
+-          description={
+-            nightlyDeniedBy !== undefined ? (
+-              selectedUpdateChannel === "nightly" ? (
+-                gt(
+-                  "{policy} Nightly builds are not available; switch to Stable to keep getting updates.",
+-                  { policy: managedUpdatesMessage(nightlyDeniedBy, messages) },
+-                )
+-              ) : (
+-                gt("{policy} Nightly builds are not available.", {
+-                  policy: managedUpdatesMessage(nightlyDeniedBy, messages),
+-                })
+-              )
+-            ) : unswitchedMachines > 0 ? (
+-              <>
+-                {gt(
+-                  "{count, plural, one {{count} machine still runs {track}.} other {{count} machines still run {track}.}}",
+-                  {
+-                    count: unswitchedMachines,
+-                    track: channelSwitchLabel(
+-                      selectedUpdateChannel === "nightly" ? "latest" : "nightly",
+-                      messages,
+-                    ),
+-                  },
+-                )}{" "}
+-                {/* The dialog moves what it can and says why it skips the rest. */}
+-                <Button
+-                  size="xs"
+-                  variant="link"
+-                  disabled={updateRun !== null}
+-                  onClick={() => setSwitchChannel(selectedUpdateChannel)}
+-                >
+-                  <T>Review</T>
+-                </Button>
+-              </>
+-            ) : (
+-              gt(
+-                "Switches this app and every connected machine whose database the target release supports.",
+-              )
+-            )
+-          }
+-          managed={updatesDenial}
+-          control={
+-            <Select
+-              value={selectedUpdateChannel}
+-              onValueChange={(value) => {
+-                if (value !== selectedUpdateChannel) {
+-                  setSwitchChannel(value as DesktopUpdateChannel);
+-                }
+-              }}
+-            >
+-              <SelectTrigger
+-                size="sm"
+-                className="w-full sm:w-40"
+-                aria-label={gt("Update track")}
+-                disabled={switchChannel !== null || updateRun !== null}
+-              >
+-                <SelectValue>{channelSwitchLabel(selectedUpdateChannel, messages)}</SelectValue>
+-              </SelectTrigger>
+-              <SelectPopup align="end" alignItemWithTrigger={false}>
+-                <SelectItem hideIndicator value="latest">
+-                  <T>Stable</T>
+-                </SelectItem>
+-                <SelectItem
+-                  hideIndicator
+-                  value="nightly"
+-                  disabled={nightlyDeniedBy !== undefined && selectedUpdateChannel !== "nightly"}
+-                >
+-                  <T>Nightly</T>
+-                </SelectItem>
+-              </SelectPopup>
+-            </Select>
+-          }
+-        />
+-      ) : selectedHostedAppChannel ? (
+-        <SettingsRow
+-          {...setting("update-track")}
+-          description={gt("Switches the hosted app release channel.")}
+-          control={
+-            <Select
+-              value={selectedHostedAppChannel}
+-              onValueChange={(value) => {
+-                if (value === selectedHostedAppChannel) return;
+-                window.location.assign(
+-                  buildHostedChannelSelectionUrl({ channel: value as HostedAppChannel }),
+-                );
+-              }}
+-            >
+-              <SelectTrigger size="sm" className="w-full sm:w-40" aria-label={gt("Update track")}>
+-                <SelectValue>{HOSTED_APP_CHANNEL_LABEL}</SelectValue>
+-              </SelectTrigger>
+-              <SelectPopup align="end" alignItemWithTrigger={false}>
+-                <SelectItem hideIndicator value="latest">
+-                  <T>Latest</T>
+-                </SelectItem>
+-                <SelectItem hideIndicator value="nightly">
+-                  <T>Nightly</T>
+-                </SelectItem>
+-              </SelectPopup>
+-            </Select>
+-          }
+-        />
+-      ) : null}
+-      {hasDesktopBridge ? <CliCommandSettingsRow /> : null}
+-      {switchChannel === null ? null : (
+-        <UpdateTrackSwitchDialog channel={switchChannel} onClose={() => setSwitchChannel(null)} />
+-      )}
+-    </>
+-  );
+-}
+@@ -2559,23 +2219,10 @@ export function AboutSettingsPanel() {
+-        {isElectron || HOSTED_APP_CHANNEL ? (
+-          <AboutVersionSection />
+-        ) : (
+-          <>
+-            <SettingsRow
+-              id={setting("app-version").id}
+-              title={<AboutVersionTitle />}
+-              description={gt("Current version of the application.")}
+-            />
+-          </>
+-        )}
+-        <MobileAppSettingsRow />
+-        {primaryEnvironmentId === null ? null : (
+-          <SettingsRow
+-            {...setting("welcome-page")}
+-            description={gt("See your agents, import projects, and set up your phone.")}
+-            control={
+-              <Button size="sm" variant="outline" render={<Link to="/welcome" />}>
+-                <T context="verb, opens a page">Open</T>
+-              </Button>
+-            }
+-          />
+-        )}
++        <SettingsRow id={setting("app-version").id} title={<AboutVersionTitle />} />
++        <SettingsRow
++          title="ECC 工作台"
++          description="会话界面使用 T3 Code v0.1.12 的开源代码，由 ECC 独立维护。"
++          control={
++            <Button render={<a href="/t3-code-license.txt" />} size="sm" variant="outline">
++              查看 MIT 许可证
++            </Button>
++          }
++        />
+diff --git a/apps/web/src/components/settings/SourceControlSettings.tsx b/apps/web/src/components/settings/SourceControlSettings.tsx
+index 18fda05127d3d2f75df265897198a94e2ace1662..d163674bc6251755b81d2796d98e1fa099221068 100644
+--- a/apps/web/src/components/settings/SourceControlSettings.tsx
++++ b/apps/web/src/components/settings/SourceControlSettings.tsx
+@@ -39 +38,0 @@ import { GitIcon, JujutsuIcon, type Icon } from "../Icons";
+-import { IssueTrackerSettings } from "./IssueTrackerSettings";
+@@ -658,3 +656,0 @@ export function SourceControlSettingsPanel() {
+-      {environmentId === null ? null : (
+-        <IssueTrackerSettings key={environmentId} environmentId={environmentId} />
+-      )}
+diff --git a/apps/web/src/components/settings/settingsSearch.ts b/apps/web/src/components/settings/settingsSearch.ts
+index a7629c16be088242f4afecfefa452c9ca31e37f6..67971723748aa58d961d84f25a1aad1e4c34b78e 100644
+--- a/apps/web/src/components/settings/settingsSearch.ts
++++ b/apps/web/src/components/settings/settingsSearch.ts
+@@ -113 +113 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
+-  "/settings/source-control": msg("Source control & issues"),
++  "/settings/source-control": msg("Source control"),
+@@ -128,3 +127,0 @@ export const SETTINGS_NAV_LABELS: Readonly<Record<SettingsPath, string>> = {
+-  "/settings/source-control": msg("Source control & issues", {
+-    $context: "settings navigation item",
+-  }),
+@@ -976 +973 @@ export const SETTINGS_SEARCH_ITEMS = [
+-    searchTerms: [msg("about check for updates download install upgrade release")],
++    searchTerms: [msg("about release version")],
+@@ -1706,0 +1704,3 @@ export function settingsForThisPlatform(
++      !["update-track", "issue-trackers", "cli-command", "mobile-app", "welcome-page"].includes(
++        item.id,
++      ) &&
+diff --git a/apps/web/src/components/sidebar/EccWorkbenchLinks.tsx b/apps/web/src/components/sidebar/EccWorkbenchLinks.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..1c9d027847b0809ee22e91b5a0ef3c6e467b36ac
+--- /dev/null
++++ b/apps/web/src/components/sidebar/EccWorkbenchLinks.tsx
+@@ -0,0 +1,30 @@
++import { ChevronDownIcon, BookOpenIcon, BrainIcon, GaugeIcon, MessagesSquareIcon, ShieldCheckIcon, TerminalIcon } from "lucide-react";
++import { useSidebar } from "../ui/sidebar";
++
++const tools = [
++  { href: "/classic-sessions", label: "历史会话", Icon: MessagesSquareIcon },
++  { href: "/catalog", label: "技能目录", Icon: BookOpenIcon },
++  { href: "/control", label: "控制面板", Icon: GaugeIcon },
++  { href: "/review", label: "评审", Icon: ShieldCheckIcon },
++  { href: "/memory", label: "记忆库", Icon: BrainIcon },
++  { href: "/terminal", label: "终端", Icon: TerminalIcon },
++] as const;
++
++/** Full-document navigation deliberately crosses from native sessions to the ECC tool routes. */
++export function EccWorkbenchLinks() {
++  const { isMobile, setOpenMobile } = useSidebar();
++  return (
++    <details className="group rounded-md border border-sidebar-border/70 px-2 py-1">
++      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-1 text-xs font-medium text-sidebar-foreground outline-hidden focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
++        ECC 工具 <ChevronDownIcon aria-hidden className="size-3.5 transition-transform group-open:rotate-180" />
++      </summary>
++      <nav aria-label="ECC 工具导航" className="grid grid-cols-2 gap-1 pb-1 pt-1">
++        {tools.map(({ href, label, Icon }) => (
++          <a key={href} href={href} onClick={() => { if (isMobile) setOpenMobile(false); }} className="flex min-h-9 items-center gap-2 rounded-md px-2 py-1 text-xs text-sidebar-foreground/80 outline-hidden transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring">
++            <Icon aria-hidden className="size-3.5 shrink-0" /><span>{label}</span>
++          </a>
++        ))}
++      </nav>
++    </details>
++  );
++}
+diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
+index 1dbc9b9fc6366629630f13742cf4ef9954692c81..350fefd481949822d0a034d9accdf465bdd3966d 100644
+--- a/apps/web/src/components/sidebar/SidebarChrome.tsx
++++ b/apps/web/src/components/sidebar/SidebarChrome.tsx
+@@ -17 +17 @@ import { cn } from "../../lib/utils";
+-import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
++import { usePullRequestsSupported } from "../../state/environments";
+@@ -37,2 +36,0 @@ import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPr
+-import { readIssueListPreferences } from "../issue/issueListPreferences";
+-import { IssueGlyph } from "../issue/issuePresentation";
+@@ -42 +40 @@ import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
+-import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUpdatePill";
++import { EccWorkbenchLinks } from "./EccWorkbenchLinks";
+@@ -171 +168,0 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
+-  const gt = useGT();
+@@ -174 +171 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
+-      aria-label={gt("T3 Code home")}
++      aria-label="ECC 工作台首页"
+@@ -189 +186 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
+-      <T3Wordmark aria-label="T3" className="h-[1cap] w-auto shrink-0" />
++      <T3Wordmark aria-label="ECC" className="h-[1cap] w-auto shrink-0" />
+@@ -197 +194 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
+-        {"Code"}
++        {"工作台"}
+@@ -237 +233,0 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
+-  const issuesSupported = useIssuesSupported();
+@@ -250,4 +245,0 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
+-  const handleIssuesClick = () => {
+-    closeMobileSidebar();
+-    void navigate({ to: "/issues", search: readIssueListPreferences() });
+-  };
+@@ -296,7 +287,0 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
+-          {issuesSupported ? (
+-            <SidebarUtilityItem
+-              icon={<IssueGlyph.issue />}
+-              label={gt("Issues", { $context: "sidebar link to the list of issues" })}
+-              onClick={handleIssuesClick}
+-            />
+-          ) : null}
+@@ -311 +295,0 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
+-      <SidebarUpdatePill />
+@@ -320 +304 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
+-      <SidebarUpdateArchitectureWarning />
++      <EccWorkbenchLinks />
+diff --git a/apps/web/src/lib/bootError.ts b/apps/web/src/lib/bootError.ts
+index d2852e2d70efb48f88fb15ecefa8915ea93a99d6..90e005a82b5f856d02d01fbe4e04bb9e400a900b 100644
+--- a/apps/web/src/lib/bootError.ts
++++ b/apps/web/src/lib/bootError.ts
+@@ -389 +389 @@ export function showBootError(error: unknown) {
+-        link(issue.href, "File a bug report on GitHub"),
++        link("/control", "打开 ECC 运行控制"),
+diff --git a/apps/web/src/lib/openIssueLink.ts b/apps/web/src/lib/openIssueLink.ts
+index 0156180ef3907ce525d499441f21a53640ad7a84..194e5413983d05f09410eae2fc1faf37c3512ac9 100644
+--- a/apps/web/src/lib/openIssueLink.ts
++++ b/apps/web/src/lib/openIssueLink.ts
+@@ -6,2 +5,0 @@ import type {
+-import { resolveIssueLinkTarget } from "@t3tools/client-runtime/issue-links";
+-import { useNavigate } from "@tanstack/react-router";
+@@ -10,10 +8 @@ import type { MouseEvent } from "react";
+-import { readIssueListPreferences } from "../components/issue/issueListPreferences";
+-import { ISSUES_PANEL_REF, PULL_REQUESTS_PANEL_REF, useRightPanelStore } from "../rightPanelStore";
+-import { useProjects, useServerConfigs } from "../state/entities";
+-
+-/**
+- * Opens an issue link beside the thread, and says whether it did. Anything else — a host no
+- * project here is on, a link that merely looks like one — is left alone for the caller to handle
+- * as the ordinary link it is. Mirrors `useOpenChangeRequestLink`: a reader following a link the
+- * agent wrote is reading the thread, and should still be reading it afterwards.
+- */
++/** Issue URLs in ECC messages use the browser's ordinary link handling. */
+@@ -21,2 +10,2 @@ export function useOpenIssueLink(
+-  threadRef?: ScopedThreadRef,
+-  panelRef?: ScopedThreadRef,
++  _threadRef?: ScopedThreadRef,
++  _panelRef?: ScopedThreadRef,
+@@ -32,57 +21 @@ export function useOpenIssueLink(
+-  const allProjects = useProjects();
+-  const serverConfigs = useServerConfigs();
+-  const navigate = useNavigate();
+-  return (event, targetUrl, targetEnvironmentId, trackers) => {
+-    if (event.metaKey || event.ctrlKey) return false;
+-    const resolvedPanelRef = panelRef ?? threadRef;
+-    // A list page's panel ref is a placeholder, not an environment; the link names its own.
+-    const environmentId = threadRef?.environmentId ?? targetEnvironmentId;
+-    if (resolvedPanelRef === undefined || environmentId === undefined) return false;
+-    if (serverConfigs.get(environmentId)?.environment.capabilities.issues !== true) return false;
+-    const target = resolveIssueLinkTarget({
+-      url: targetUrl,
+-      projects: allProjects.filter((project) => project.environmentId === environmentId),
+-      trackers,
+-    });
+-    if (target === null) return false;
+-    event.preventDefault();
+-    event.stopPropagation();
+-    const surface = {
+-      projectId: target.ref.projectId,
+-      tracker: target.ref.tracker,
+-      ...(target.ref.host === undefined ? {} : { host: target.ref.host }),
+-      scope: target.ref.scope,
+-      key: target.ref.key,
+-      url: targetUrl,
+-    };
+-    // A list page's panel is the Issues page's: the pull request list's own panel shows pull
+-    // requests only. Opening the tab here, not only through the URL, also brings back one that
+-    // is already open.
+-    if (resolvedPanelRef === PULL_REQUESTS_PANEL_REF || resolvedPanelRef === ISSUES_PANEL_REF) {
+-      useRightPanelStore.getState().openIssue(ISSUES_PANEL_REF, { ...surface, environmentId });
+-      const selection = {
+-        selectedEnvironmentId: environmentId,
+-        selectedProjectId: target.ref.projectId,
+-        ...(target.ref.host === undefined ? {} : { selectedHost: target.ref.host }),
+-        tracker: target.ref.tracker,
+-        scope: target.ref.scope,
+-        key: target.ref.key,
+-      };
+-      // Already on the Issues page, the list keeps the filters it is showing.
+-      if (window.location.pathname === "/issues") {
+-        void navigate({
+-          from: "/issues",
+-          to: "/issues",
+-          search: (previous) => ({ ...previous, ...selection }),
+-        });
+-      } else {
+-        void navigate({ to: "/issues", search: { ...readIssueListPreferences(), ...selection } });
+-      }
+-      return true;
+-    }
+-    useRightPanelStore.getState().openIssue(resolvedPanelRef, {
+-      ...(resolvedPanelRef.environmentId === environmentId ? {} : { environmentId }),
+-      ...surface,
+-    });
+-    return true;
+-  };
++  return () => false;
+diff --git a/apps/web/src/routes/_chat.issues.tsx b/apps/web/src/routes/_chat.issues.tsx
+index ebe2c9a7070167bd4dc65b90f25d216bb6596eff..729eaffd6493ced622b877bba20ec00c82cc87a4 100644
+--- a/apps/web/src/routes/_chat.issues.tsx
++++ b/apps/web/src/routes/_chat.issues.tsx
+@@ -1 +1 @@
+-import { createFileRoute } from "@tanstack/react-router";
++import { createFileRoute, redirect } from "@tanstack/react-router";
+@@ -3 +2,0 @@ import { createFileRoute } from "@tanstack/react-router";
+-import { IssuesPage } from "../components/issue/IssuesPage";
+@@ -8 +7 @@ export const Route = createFileRoute("/_chat/issues")({
+-  component: IssuesPage,
++  beforeLoad: () => { throw redirect({ to: "/" }); },
+diff --git a/apps/web/src/state/environments.ts b/apps/web/src/state/environments.ts
+index 03b9943c18ea74f0e3e5c23e079c66177a54cb3b..8f174411ae252815a4f0be00a8acc0ef249eaec7 100644
+--- a/apps/web/src/state/environments.ts
++++ b/apps/web/src/state/environments.ts
+@@ -7 +7 @@ import {
+-import { Discovery } from "@t3tools/client-runtime/relay";
++import type { Discovery } from "@t3tools/client-runtime/relay";
+@@ -130 +130 @@ export function useIssuesSupported() {
+-  return useAtomValue(environmentSummaries.issuesSupportedAtom);
++  return false;
+diff --git a/apps/web/vite.config.ts b/apps/web/vite.config.ts
+index 2a68257cbfa635f5a2e8c33e6e9988f5cc78bb11..9e72366866f408ac9a9e17fb77c43b4d1c37c881 100644
+--- a/apps/web/vite.config.ts
++++ b/apps/web/vite.config.ts
+@@ -293 +293 @@ function bootstrapTitlePlugin(): Plugin {
+-      const title = formatAppDisplayName({ baseName: "T3 Code", stageLabel });
++      const title = formatAppDisplayName({ baseName: "ECC 工作台", stageLabel });
+diff --git a/packages/contracts/src/settings.ts b/packages/contracts/src/settings.ts
+index 4922cceeda19f619d6ebd82c6d20e04d4dba428c..7502280a99a1f63261d35a5be96fab19d1adeed6 100644
+--- a/packages/contracts/src/settings.ts
++++ b/packages/contracts/src/settings.ts
+@@ -602 +602 @@ export const ClientSettingsSchema = Schema.Struct({
+-  language: Schema.String.pipe(Schema.withDecodingDefault(Effect.succeed("en"))),
++  language: Schema.String.pipe(Schema.withDecodingDefault(Effect.succeed("zh"))),

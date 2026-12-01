@@ -5,3 +5,6 @@
 *.jpeg binary
 *.gif binary
 *.ico binary
+
+# Blank lines in unified diff context contain the required leading space.
+scripts/lib/remote-dashboard/t3-client/*.patch whitespace=-blank-at-eol
