@@ -110,12 +110,14 @@ function createT3Gateway({ endpoint, reportError = () => {} }) {
       ? current : null;
   }
 
-  function capacity(session) {
-    return active.size < 128 && [...active].filter(item => item.owner === session.token).length < 64;
+  function capacity(session, clientAsset = false) {
+    const connections = [...active].filter(item => item.clientAsset === clientAsset);
+    return connections.length < (clientAsset ? 256 : 128) &&
+      connections.filter(item => item.owner === session.token).length < (clientAsset ? 192 : 64);
   }
 
-  function track(session, isAuthorized, stop) {
-    const item = { owner: session.token, stop };
+  function track(session, isAuthorized, stop, clientAsset = false) {
+    const item = { owner: session.token, stop, clientAsset };
     active.add(item);
     const timer = setInterval(() => {
       if (!isAuthorized()) stop();
@@ -142,14 +144,15 @@ function createT3Gateway({ endpoint, reportError = () => {} }) {
     if (pathBlocked(url)) return send(res, 403, { error: '请通过 ECC 登录入口管理远程访问。' });
     const current = target();
     if (!current) return sendUnavailable(req, res);
-    if (!capacity(session)) return send(res, 429, { error: '连接过多，请关闭不用的标签页。' });
+    const clientAsset = (req.method === 'GET' || req.method === 'HEAD') && isT3ClientAsset(url.pathname);
+    if (!capacity(session, clientAsset)) return send(res, 429, { error: '连接过多，请关闭不用的标签页。' });
 
     return new Promise(resolve => {
       let upstream;
       let incoming;
       let finished = false;
       let timer;
-      const untrack = track(session, isAuthorized, stop);
+      const untrack = track(session, isAuthorized, stop, clientAsset);
 
       function finish() {
         if (finished) return;

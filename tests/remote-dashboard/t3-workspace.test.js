@@ -204,6 +204,26 @@ if (major < 22 || (major === 22 && minor < 13)) {
     assert.match(attachment.headers.get('cache-control'), /no-store/);
   });
 
+  test('native asset loads have a separate concurrent connection allowance', async t => {
+    const f = await fixture(t);
+    await login(f);
+    const streams = [];
+    try {
+      for (let i = 0; i < 64; i++) {
+        const response = await request(f, '/api/fixture-stream');
+        assert.equal(response.status, 200);
+        streams.push(response.body);
+      }
+      const asset = await request(f, '/assets/session-D9TgqqDe.js');
+      assert.equal(asset.status, 200);
+      await asset.text();
+      const overflow = await request(f, '/api/fixture-stream');
+      assert.equal(overflow.status, 429);
+    } finally {
+      await Promise.all(streams.map(stream => stream.cancel()));
+    }
+  });
+
   test('native mutations use exact same-origin validation without ECC-specific CSRF headers', async t => {
     const f = await fixture(t);
     await login(f);
