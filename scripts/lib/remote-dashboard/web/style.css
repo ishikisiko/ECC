@@ -238,11 +238,6 @@ section {
   align-items: center;
   gap: 8px;
 }
-.sidebar-footer a {
-  width: 100%;
-  font-size: 12px;
-  margin-bottom: 4px;
-}
 .sidebar-footer button {
   background: transparent;
   padding: 4px 0;
@@ -265,6 +260,11 @@ section {
   gap: 16px;
   padding: 15px 25px;
   background: #121b20;
+}
+.catalog-link {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 12px;
 }
 .heading {
   flex: 1;

@@ -206,6 +206,37 @@ test('remote dashboard requires a login for APIs and invalidates the session on 
   assert.equal((await request(f, '/api/remote/bootstrap')).status, 401);
 });
 
+test('ECC catalog has its own authenticated destination and loads the native skill panel', async t => {
+  const f = await fixture(t);
+  const requestForCatalog = await request(f, '/catalog');
+  assert.equal(requestForCatalog.status, 303);
+  assert.equal(requestForCatalog.headers.get('location'), '/login?next=%2Fcatalog');
+  const loginPage = await request(f, '/login?next=%2Fcatalog');
+  assert.match(await loginPage.text(), /<form action="\/login\?next=%2Fcatalog"/);
+  const loginResponse = await request(f, '/login?next=%2Fcatalog', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ key: f.key }).toString(),
+  });
+  assert.equal(loginResponse.status, 303);
+  assert.equal(loginResponse.headers.get('location'), '/catalog');
+  f.cookie = loginResponse.headers.get('set-cookie').split(';')[0];
+  const catalog = await request(f, '/catalog');
+  assert.equal(catalog.status, 200);
+  const html = await catalog.text();
+  assert.match(html, /<title>ECC 技能目录<\/title>/);
+  assert.match(html, /class="panel active" id="panel-skills"/);
+  assert.match(html, /href="\/sessions">返回远程会话/);
+  const conversations = await request(f, '/sessions');
+  assert.match(await conversations.text(), /href="\/catalog">ECC 技能目录/);
+  const hostile = await request(f, '/login?next=https%3A%2F%2Fexternal.invalid', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ key: f.key }).toString(),
+  });
+  assert.equal(hostile.headers.get('location'), '/sessions');
+});
+
 test('remote dashboard validates origin and CSRF before any thread mutation', { timeout: 10000 }, async t => {
   const f = await fixture(t);
   await login(f);
@@ -489,10 +520,17 @@ test('remote dashboard browser keeps approval and conversation state through a r
   page.setDefaultTimeout(5000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto(f.origin + '/sessions');
+  await page.goto(f.origin + '/catalog');
   await page.getByLabel('访问密钥').fill(f.key);
   await page.getByRole('button', { name: '登录', exact: true }).click();
-  t.diagnostic('Browser signed in');
+  await page.waitForURL('**/catalog');
+  await page.locator('#panel-skills.active #sg').waitFor();
+  await page.getByRole('link', { name: '返回远程会话' }).click();
+  await page.getByRole('link', { name: 'ECC 技能目录' }).click();
+  await page.waitForURL('**/catalog');
+  await page.locator('#panel-skills.active #sg').waitFor();
+  await page.getByRole('link', { name: '返回远程会话' }).click();
+  t.diagnostic('Browser signed in and navigated between the catalog and sessions');
   await page.locator('#empty-new-thread').click();
   await page.locator('#new-name').fill('手机上的会话');
   await page.locator('#create-thread').click();

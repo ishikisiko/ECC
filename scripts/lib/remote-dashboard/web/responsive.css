@@ -48,6 +48,9 @@
   .topbar h1 {
     font-size: 15px;
   }
+  .catalog-link {
+    font-size: 11px;
+  }
   .topbar #details-toggle {
     font-size: 11px;
     padding: 6px 8px;

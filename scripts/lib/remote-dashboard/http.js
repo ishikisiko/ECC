@@ -91,7 +91,7 @@ function createAuth(key) {
       (secure ? '; Secure' : '');
   }
 
-  async function login(req, res, origin) {
+  async function login(req, res, origin, next) {
     const now = Date.now();
     failed = failed.filter(time => time > now - 60_000);
     const input = new URLSearchParams(await bodyText(req, 4096, 'application/x-www-form-urlencoded'));
@@ -99,7 +99,7 @@ function createAuth(key) {
     if (!timingSafeEqual(hash(value), secretHash)) {
       if (failed.length >= 10) throw fail(429, '登录尝试过多，请稍后再试。');
       failed.push(now);
-      return renderLogin(res, 401);
+      return renderLogin(res, 401, next);
     }
     if (now - lastSweep > 60_000) {
       for (const [id, session] of sessions) if (session.expires <= now) sessions.delete(id);
@@ -112,7 +112,7 @@ function createAuth(key) {
     if (previous) sessions.delete(previous.token);
     sessions.set(id, { csrf: token(), origin, expires: now + maxAge * 1000 });
     send(res, 303, '', 'text/plain; charset=utf-8', {
-      Location: '/sessions',
+      Location: next,
       'Set-Cookie': cookie(id, origin.startsWith('https:')),
     });
   }
@@ -129,12 +129,13 @@ function createAuth(key) {
   return { read, login, logout, check };
 }
 
-function renderLogin(res, status = 200) {
+function renderLogin(res, status, next) {
+  const action = next === '/catalog' ? '/login?next=%2Fcatalog' : '/login';
   const alert = status === 401 ? '<p role="alert">登录密钥不正确。</p>' : '';
   send(res, status, `<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>登录 ECC</title>
 <style>body{background:#121722;color:#edf0f7;font:16px system-ui,sans-serif;display:grid;place-items:center;min-height:95vh;margin:0}main{width:min(86%,380px)}form{display:grid;gap:14px}input,button{padding:12px;border-radius:8px;font:inherit;border:1px solid #45516c}input{background:#1b2434;color:inherit}button{background:#add6ff;color:#122135;cursor:pointer}p{color:#ffb7a5}</style>
-<main><h1>登录 ECC</h1>${alert}<form action="/login" method="post">
+<main><h1>登录 ECC</h1>${alert}<form action="${action}" method="post">
 <label for="key">访问密钥</label><input id="key" name="key" type="password" autocomplete="current-password" required>
 <button>登录</button></form></main></html>`, 'text/html; charset=utf-8', {
     // A same-origin HTML form needs its Origin preserved for POST validation.

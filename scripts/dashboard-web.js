@@ -181,7 +181,10 @@ const LANG = {
 };
 const LANG_KEYS = Object.keys(LANG);
 
-function renderHTML(data) {
+function renderHTML(data, { remoteCatalog = false } = {}) {
+  const title = remoteCatalog ? 'ECC 技能目录' : 'ECC Capabilities';
+  const defaultLanguage = remoteCatalog ? 'zh' : 'en';
+  const defaultTab = remoteCatalog ? 'skills' : 'agents';
   // data passed from Node.js - use for static template values
   const ag = JSON.stringify(data.agents).replace(/</g, '\\u003c');
   const sk = JSON.stringify(data.skills).replace(/</g, '\\u003c');
@@ -194,11 +197,11 @@ function renderHTML(data) {
 
   /* eslint-disable no-useless-escape */
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${remoteCatalog ? 'zh-CN' : 'en'}">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0">
-<title>ECC Capabilities</title>
+<title>${title}</title>
 <style>
   :root {
     --bg: #080a0e; --bg2: #0d0f14; --bg3: #13161e; --bg4: #191d2a;
@@ -241,6 +244,7 @@ function renderHTML(data) {
   .header{background:color-mix(in srgb,var(--bg2) 85%,transparent);border-bottom:1px solid var(--border);padding:0 28px;display:flex;align-items:center;height:54px;gap:12px;position:sticky;top:0;z-index:100;backdrop-filter:blur(16px)}
   .brand{display:flex;align-items:center;gap:9px;cursor:pointer;user-select:none;flex-shrink:0}
   .brand .logo{width:26px;height:26px;background:linear-gradient(135deg,var(--accent),var(--pink));border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#fff;transition:transform .15s}
+  .catalog-return{text-decoration:none;color:var(--text);font-weight:600}
   .brand:hover .logo{transform:scale(1.05)}
   .brand h1{font-size:14px;font-weight:600;letter-spacing:-.01em}
   .brand .ver{font-size:9px;font-weight:500;color:var(--text3);background:var(--bg3);padding:1px 6px;border-radius:3px;margin-left:2px;letter-spacing:0}
@@ -432,7 +436,7 @@ function renderHTML(data) {
 <div class="header">
   <div class="brand" id="brand-link">
     <div class="logo">E</div>
-    <h1><span id="t-title">ECC Capabilities</span> <span class="ver">v2.0.0-rc.1</span></h1>
+    <h1><span id="t-title">${title}</span> <span class="ver">v2.0.0-rc.1</span></h1>
   </div>
   <div class="header-center"></div>
   <div class="header-right">
@@ -451,8 +455,9 @@ function renderHTML(data) {
 </div>
 
 <div class="nav" id="nav">
-  <button class="nav-it active" data-tab="agents" onclick="showTab('agents',this)"><span id="nav-agents"> Agents</span> <span class="ct" id="nav-ct-agents"></span></button>
-  <button class="nav-it" data-tab="skills" onclick="showTab('skills',this)"><span id="nav-skills"> Skills</span> <span class="ct" id="nav-ct-skills"></span></button>
+  ${remoteCatalog ? '<a class="nav-it catalog-return" href="/sessions">返回远程会话</a>' : ''}
+  <button class="nav-it${remoteCatalog ? '' : ' active'}" data-tab="agents" onclick="showTab('agents',this)"><span id="nav-agents"> Agents</span> <span class="ct" id="nav-ct-agents"></span></button>
+  <button class="nav-it${remoteCatalog ? ' active' : ''}" data-tab="skills" onclick="showTab('skills',this)"><span id="nav-skills"> Skills</span> <span class="ct" id="nav-ct-skills"></span></button>
   <button class="nav-it" data-tab="commands" onclick="showTab('commands',this)"><span id="nav-commands"> Commands</span> <span class="ct" id="nav-ct-commands"></span></button>
   <button class="nav-it" data-tab="rules" onclick="showTab('rules',this)"><span id="nav-rules"> Rules</span> <span class="ct" id="nav-ct-rules"></span></button>
   <button class="nav-it" data-tab="mcps" onclick="showTab('mcps',this)"><span id="nav-mcps"> MCPs</span> <span class="ct" id="nav-ct-mcps"></span></button>
@@ -483,7 +488,7 @@ const HOOKS = ${ho};
 const L = ${ll};
 const LANG_KEYS = ${lc};
 
-let lang = localStorage.getItem('ecc-lang') || 'en';
+let lang = localStorage.getItem('ecc-lang') || '${defaultLanguage}';
 let suggIdx = -1;
 
 function t(key) { return (L[lang] && L[lang][key]) || L.en[key] || key; }
@@ -533,7 +538,7 @@ function setLang(l) {
 }
 function toggleLang() { document.getElementById('lang-drop').classList.toggle('show'); }
 function applyLang() {
-  document.getElementById('t-title').textContent = t('title');
+  document.getElementById('t-title').textContent = ${remoteCatalog ? JSON.stringify(title) : "t('title')"};
   document.getElementById('t-contribution').textContent = t('contribution');
   document.getElementById('search').placeholder = t('search');
   // Update label text only — counter spans are separate siblings
@@ -544,6 +549,7 @@ function applyLang() {
   document.getElementById('nav-mcps').childNodes[0].textContent = ' ' + t('mcps');
   document.getElementById('nav-hooks').childNodes[0].textContent = ' ' + t('hooks');
   // Update counter spans by their own IDs (avoids duplicate IDs in DOM)
+  document.getElementById('lang-label').textContent = (L[lang] || L.en).name.split(' ')[0].slice(0,2).toUpperCase();
   document.getElementById('nav-ct-agents').textContent = AGENTS.length;
   document.getElementById('nav-ct-skills').textContent = SKILLS.length;
   document.getElementById('nav-ct-commands').textContent = COMMANDS.length;
@@ -554,7 +560,7 @@ function applyLang() {
 // Build lang dropdown
 (function(){
   const dd = document.getElementById('lang-drop');
-  dd.innerHTML = LANG_KEYS.map(c => '<div class="li'+(c==='en'?' active':'')+'" data-lang="'+c+'" onclick="setLang(\\''+c+'\\')">'+L[c].name+'</div>').join('');
+  dd.innerHTML = LANG_KEYS.map(c => '<div class="li'+(c===lang?' active':'')+'" data-lang="'+c+'" onclick="setLang(\\''+c+'\\')">'+L[c].name+'</div>').join('');
 })();
 
 document.addEventListener('click', (e) => {
@@ -583,7 +589,7 @@ window.addEventListener('hashchange', handleRoute);
 // Render Main Dashboard
 function renderMain() {
   const app = document.getElementById('app');
-  app.innerHTML = '<div class="stats" id="stats-bar"></div><div class="panel active" id="panel-agents"></div><div class="panel" id="panel-skills"></div><div class="panel" id="panel-commands"></div><div class="panel" id="panel-rules"></div><div class="panel" id="panel-mcps"></div><div class="panel" id="panel-hooks"></div><div class="panel" id="panel-activity"></div>';
+  app.innerHTML = '<div class="stats" id="stats-bar"></div><div class="panel${remoteCatalog ? '' : ' active'}" id="panel-agents"></div><div class="panel${remoteCatalog ? ' active' : ''}" id="panel-skills"></div><div class="panel" id="panel-commands"></div><div class="panel" id="panel-rules"></div><div class="panel" id="panel-mcps"></div><div class="panel" id="panel-hooks"></div><div class="panel" id="panel-activity"></div>';
 
   document.getElementById('stats-bar').innerHTML =
     '<div class="stat c0" onclick="showTab(\\'agents\\',document.querySelector(\\'.nav-it[data-tab=\\\\"agents\\\"]\\'))"><div class="num">'+AGENTS.length+'</div><div class="lbl">'+t('agents')+'</div></div>' +
@@ -610,7 +616,7 @@ function renderMain() {
     document.getElementById('stats-bar').after(rb);
   }
 
-  document.querySelectorAll('.nav-it').forEach(n => n.classList.toggle('active', n.dataset.tab === 'agents'));
+  document.querySelectorAll('.nav-it').forEach(n => n.classList.toggle('active', n.dataset.tab === '${defaultTab}'));
   renderAgents(AGENTS); renderSkills(SKILLS); renderCommands(COMMANDS);
   renderRules(RULES); renderMcps(MCPS); renderHooks(HOOKS);
 }

@@ -35,10 +35,7 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, repo
   });
   const sessions = new RemoteSessions({ config, auth, state, engine, files, reportError });
   const catalog = createDashboardServer({
-    render(data) {
-      return renderHTML(data).replace('</body>',
-        '<a href="/sessions" style="position:fixed;bottom:1rem;right:1rem;z-index:1000;padding:.65rem 1rem;border-radius:.5rem;background:#172c52;color:#eaf2ff;font:600 14px system-ui">打开 Codex 会话</a></body>');
-    },
+    render: data => renderHTML(data, { remoteCatalog: true }),
   });
   const streams = new Set();
   const inFlight = new Set();
@@ -71,14 +68,15 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, repo
     const { pathname } = url;
     if (!['GET', 'POST'].includes(req.method)) throw fail(405, '请求方法不受支持。');
     if (pathname === '/login') {
-      if (req.method === 'POST') return auth.login(req, res, origin);
-      if (auth.read(req, origin)) return redirect(res, '/sessions');
-      return renderLogin(res);
+      const next = url.searchParams.get('next') === '/catalog' ? '/catalog' : '/sessions';
+      if (req.method === 'POST') return auth.login(req, res, origin, next);
+      if (auth.read(req, origin)) return redirect(res, next);
+      return renderLogin(res, 200, next);
     }
     const session = auth.read(req, origin);
     if (!session) {
       if (pathname.startsWith('/api/') || req.method === 'POST') throw fail(401, '请先登录。');
-      return redirect(res, '/login');
+      return redirect(res, ['/', '/catalog'].includes(pathname) ? '/login?next=%2Fcatalog' : '/login');
     }
     limit(session);
     if (req.method === 'POST' && req.headers['x-ecc-csrf'] !== session.csrf) throw fail(403, '请求校验已过期，请刷新重试。');
@@ -92,7 +90,7 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, repo
       const [filename, type] = page;
       return send(res, 200, fs.readFileSync(path.join(webRoot, filename)), type, { 'Content-Security-Policy': webCsp });
     }
-    if (req.method === 'GET' && ['/', '/api/data', '/api/activity'].includes(pathname)) {
+    if (req.method === 'GET' && ['/', '/catalog', '/api/data', '/api/activity'].includes(pathname)) {
       // The outer service authenticates and validates the originating site.
       req.headers.host = '127.0.0.1';
       delete req.headers.origin;

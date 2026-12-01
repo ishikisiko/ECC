@@ -24,7 +24,7 @@
         <input id="thread-search" type="search" placeholder="搜索会话" aria-label="搜索会话" />
         <label class="check"><input id="show-archived" type="checkbox" />显示已归档会话</label>
         <nav id="thread-list" class="thread-list" aria-label="会话列表"></nav>
-        <div class="sidebar-footer"><a href="/">ECC 技能目录 ↗</a><button type="button" id="refresh-threads">刷新列表</button><button type="button" id="logout">退出登录</button></div>
+        <div class="sidebar-footer"><button type="button" id="refresh-threads">刷新列表</button><button type="button" id="logout">退出登录</button></div>
       </aside>
       <main class="main">
         <header class="topbar">
@@ -34,6 +34,7 @@
             <p id="thread-project">选择会话或新建任务</p>
           </div>
           <span id="connection" class="connection" role="status">正在连接</span>
+          <a class="catalog-link" href="/catalog">ECC 技能目录</a>
           <button type="button" id="details-toggle" aria-controls="inspector" aria-expanded="false">会话详情</button>
         </header>
         <div id="notice" class="notice" role="alert" hidden></div>
