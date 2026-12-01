@@ -317,13 +317,14 @@ if (major < 22 || (major === 22 && minor < 13)) {
     assert.equal(viewer.status, 200);
     const html = await viewer.text();
     assert.match(html, /id="chatInput"/);
+    const delivery = await request(f, '/review/api/await?key=' + opened.key + '&timeoutMs=2000');
+    assert.equal(delivery.status, 200);
+    await new Promise(resolve => setTimeout(resolve, 25));
     const feedback = await request(f, '/review/api/session/' + opened.key + '/feedback', {
       items: [{ kind: 'chat', text: '检查文件路径后继续。' }],
     });
     assert.equal(feedback.status, 200);
     assert.equal((await feedback.json()).accepted, 1);
-    const delivery = await request(f, '/review/api/await?key=' + opened.key + '&timeoutMs=0');
-    assert.equal(delivery.status, 200);
     assert.ok(JSON.stringify(await delivery.json()).includes('检查文件路径后继续。'));
     const replied = await request(f, '/review/api/session/' + opened.key + '/reply', { text: '已检查路径。' });
     assert.equal(replied.status, 200);

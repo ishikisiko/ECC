@@ -107,15 +107,23 @@ async function fixture(t, options = {}) {
   const origin = `http://127.0.0.1:${app.server.address().port}`;
   const context = { app, config, dir, engine, key, origin, cookie: '', csrf: '' };
   t.after(async () => {
-    await app.close();
+    await context.app.close();
     fs.rmSync(dir, { recursive: true, force: true });
   });
   return context;
 }
 
+async function restart(f) {
+  const port = Number(new URL(f.origin).port);
+  await f.app.close();
+  f.engine = new FakeCodex(f.engine.threads);
+  f.app = createRemoteDashboard({ config: f.config, engine: f.engine });
+  await new Promise((resolve, reject) => f.app.server.listen(port, '127.0.0.1', resolve).once('error', reject));
+}
+
 async function request(f, route, options = {}) {
   const method = options.method || 'GET';
-  const headers = { ...options.headers };
+  const headers = { connection: 'close', ...options.headers };
   if (f.cookie) headers.cookie = f.cookie;
   if (method !== 'GET') {
     headers.origin ??= f.origin;
@@ -198,12 +206,47 @@ test('remote dashboard requires a login for APIs and invalidates the session on 
   assert.ok([400, 401, 403].includes(rejected.status));
   const { cookieHeader } = await login(f);
   assert.match(cookieHeader, /HttpOnly/i);
-  assert.match(cookieHeader, /SameSite=Strict/i);
+  assert.match(cookieHeader, /SameSite=Lax/i);
+  assert.match(cookieHeader, /Max-Age=2592000(?:;|$)/i);
+  assert.doesNotMatch(cookieHeader, /;\s*Domain=/i);
   assert.match(cookieHeader, /Path=\//i);
   assert.ok(f.cookie.startsWith('ecc_remote='));
   const logout = await request(f, '/logout', { method: 'POST', body: {} });
   assert.ok([200, 302, 303].includes(logout.status));
+  assert.match(logout.headers.get('set-cookie'), /Max-Age=0(?:;|$)/i);
   assert.equal((await request(f, '/api/remote/bootstrap')).status, 401);
+  await restart(f);
+  assert.equal((await request(f, '/api/remote/bootstrap')).status, 401);
+});
+
+test('a remembered ECC login expires at 30 days and a fresh login works afterward', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-01-01T00:00:00Z') });
+  const f = await fixture(t);
+  await login(f);
+  const oneDay = 24 * 60 * 60 * 1000;
+  t.mock.timers.tick(29 * oneDay);
+  assert.equal((await request(f, '/api/remote/bootstrap')).status, 200);
+  t.mock.timers.tick(oneDay);
+  assert.equal((await request(f, '/api/remote/bootstrap')).status, 401);
+  await login(f);
+});
+
+test('changing the ECC access key revokes the remembered cookies even if the prior key is later restored', async t => {
+  const f = await fixture(t);
+  await login(f);
+  const priorKey = f.key;
+  const priorCookie = f.cookie;
+  f.key = randomUUID() + randomUUID();
+  fs.writeFileSync(f.config.accessKeyFile, f.key);
+  await restart(f);
+  assert.equal((await request(f, '/api/remote/bootstrap')).status, 401);
+  await login(f);
+  f.key = priorKey;
+  f.cookie = priorCookie;
+  fs.writeFileSync(f.config.accessKeyFile, f.key);
+  await restart(f);
+  assert.equal((await request(f, '/api/remote/bootstrap')).status, 401);
+  await login(f);
 });
 
 test('ECC catalog has its own authenticated destination and loads the native skill panel', async t => {
@@ -443,7 +486,7 @@ test('remote dashboard replays pending approvals after SSE reconnect and resolve
   assert.deepEqual(f.engine.responses.filter(response => response.id === nativeId), [{ id: nativeId, result: { decision: 'accept' } }]);
 });
 
-test('remote dashboard preserves names and native history through a server restart', { timeout: 10000 }, async t => {
+test('remote dashboard preserves browser login, names and native history through a server restart', { timeout: 10000 }, async t => {
   const f = await fixture(t);
   await login(f);
   const thread = await createThread(f);
@@ -452,18 +495,17 @@ test('remote dashboard preserves names and native history through a server resta
   await until(() => f.engine.threads.get(thread.id).turns.length > 0, 'Turn did not start');
   f.engine.complete(thread.id, '持久化回复');
   await request(f, base + '/rename', { method: 'POST', body: { name: '重启后继续' } });
-  await f.app.close();
-  const nextEngine = new FakeCodex(f.engine.threads);
-  const restarted = createRemoteDashboard({ config: f.config, engine: nextEngine });
-  await new Promise(resolve => restarted.server.listen(0, '127.0.0.1', resolve));
-  t.after(() => restarted.close());
-  const resumed = { ...f, app: restarted, engine: nextEngine, origin: `http://127.0.0.1:${restarted.server.address().port}`, cookie: '', csrf: '' };
-  await login(resumed);
-  const response = await request(resumed, base);
+  await restart(f);
+  const bootstrap = await request(f, '/api/remote/bootstrap');
+  assert.equal(bootstrap.status, 200);
+  assert.equal((await bootstrap.json()).csrf, f.csrf);
+  assert.equal((await request(f, '/login')).headers.get('location'), '/sessions');
+  const response = await request(f, base);
   assert.equal(response.status, 200, await response.clone().text());
   const data = await response.json();
   assert.equal(data.thread.name, '重启后继续');
   assert.ok(data.turns.flatMap(turn => turn.items).some(item => item.type === 'agentMessage' && item.text === '持久化回复'));
+  assert.equal((await request(f, base + '/rename', { method: 'POST', body: { name: '保持登录后重命名' } })).status, 200);
 });
 
 test('remote dashboard rejects attachment traversal and serves uploaded files only after login', { timeout: 10000 }, async t => {
@@ -506,6 +548,43 @@ test('remote dashboard archives and restores a thread and forks its native histo
   const goal = await request(f, base + '/goal', { method: 'POST', body: { objective: '完成代码检查' } });
   assert.equal(goal.status, 200);
   assert.equal((await (await request(f, base)).json()).goal.objective, '完成代码检查');
+});
+
+test('a browser can close, reopen and follow an external link to ECC after a service restart', {
+  timeout: 30000,
+  skip: !process.env.ECC_REMOTE_PLAYWRIGHT,
+}, async t => {
+  const { chromium } = require(process.env.ECC_REMOTE_PLAYWRIGHT);
+  const f = await fixture(t);
+  const linkSite = http.createServer((req, res) => {
+    res.setHeader('content-type', 'text/html');
+    res.end('<!doctype html><a href="' + f.origin + '/sessions">ECC</a>');
+  });
+  await new Promise(resolve => linkSite.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => linkSite.close(resolve)));
+  const profile = path.join(f.dir, 'browser');
+  const launch = () => chromium.launchPersistentContext(profile, {
+    executablePath: process.env.ECC_REMOTE_CHROMIUM, headless: true, args: ['--no-sandbox'],
+  });
+  let context = await launch();
+  try {
+    const first = context.pages()[0];
+    await first.goto(f.origin);
+    await first.getByLabel('访问密钥').fill(f.key);
+    await first.getByRole('button', { name: '登录', exact: true }).click();
+    await first.locator('#new-thread').waitFor({ timeout: 5000 });
+    await context.close();
+    context = null;
+    await restart(f);
+    context = await launch();
+    const reopened = context.pages()[0];
+    await reopened.goto(`http://localhost:${linkSite.address().port}`);
+    await reopened.getByRole('link', { name: 'ECC', exact: true }).click();
+    await reopened.locator('#new-thread').waitFor({ timeout: 5000 });
+    assert.equal(reopened.url(), f.origin + '/sessions');
+  } finally {
+    await context?.close();
+  }
 });
 
 test('remote dashboard browser keeps approval and conversation state through a reload on a phone viewport', {

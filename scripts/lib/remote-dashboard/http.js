@@ -1,13 +1,14 @@
 'use strict';
 
-const { createHash, randomBytes, timingSafeEqual } = require('node:crypto');
+const { createHash, createHmac, randomBytes, timingSafeEqual } = require('node:crypto');
 const { fail } = require('./state');
 const { workbenchLoginPath } = require('./workbench');
 
 const token = () => randomBytes(32).toString('base64url');
 const hash = input => createHash('sha256').update(input).digest();
 const cookieName = 'ecc_remote';
-const maxAge = 12 * 60 * 60;
+const maxAge = 30 * 24 * 60 * 60;
+const tokenFormat = /^[A-Za-z0-9_-]{43}$/;
 
 function headers(type) {
   return {
@@ -73,22 +74,23 @@ async function jsonBody(req, max = 64 * 1024) {
   }
 }
 
-function createAuth(key) {
+function createAuth(key, state) {
   const secretHash = hash(key);
-  const sessions = new Map();
+  const sessionId = value => createHmac('sha256', secretHash).update(value).digest('hex');
+  const issuer = sessionId('ECC remote browser session issuer');
+  state.pruneBrowserSessions(issuer, Date.now());
   let failed = [];
-  let lastSweep = 0;
 
   function read(req, origin) {
     const value = (req.headers.cookie || '').split(';').map(x => x.trim())
       .find(x => x.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
-    const session = sessions.get(value);
-    if (!session || session.origin !== origin || session.expires <= Date.now()) return null;
-    return { ...session, token: value };
+    if (typeof value !== 'string' || !tokenFormat.test(value)) return null;
+    const session = state.browserSession(sessionId(value), origin, Date.now());
+    return session ? { ...session, origin, token: value } : null;
   }
 
   function cookie(value, secure, expiry = maxAge) {
-    return cookieName + '=' + value + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + expiry +
+    return cookieName + '=' + value + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + expiry +
       (secure ? '; Secure' : '');
   }
 
@@ -102,24 +104,20 @@ function createAuth(key) {
       failed.push(now);
       return renderLogin(res, 401, next);
     }
-    if (now - lastSweep > 60_000) {
-      for (const [id, session] of sessions) if (session.expires <= now) sessions.delete(id);
-      lastSweep = now;
-    }
-    if (sessions.size >= 256) throw fail(429, '活动登录数过多，请先退出不用的设备。');
-    failed = [];
-    const id = token();
+    const valueForBrowser = token();
     const previous = read(req, origin);
-    if (previous) sessions.delete(previous.token);
-    sessions.set(id, { csrf: token(), origin, expires: now + maxAge * 1000 });
+    state.saveBrowserSession({
+      id: sessionId(valueForBrowser), issuer, csrf: token(), origin, expires: now + maxAge * 1000,
+    }, previous ? sessionId(previous.token) : null, now);
+    failed = [];
     send(res, 303, '', 'text/plain; charset=utf-8', {
       Location: next,
-      'Set-Cookie': cookie(id, origin.startsWith('https:')),
+      'Set-Cookie': cookie(valueForBrowser, origin.startsWith('https:')),
     });
   }
 
   function logout(res, session, origin) {
-    sessions.delete(session.token);
+    state.deleteBrowserSession(sessionId(session.token));
     return send(res, 200, { ok: true }, undefined, {
       'Set-Cookie': cookie('', origin.startsWith('https:'), 0),
     });

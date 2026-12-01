@@ -84,8 +84,42 @@ class RemoteState {
       CREATE TABLE IF NOT EXISTS attachment (
         id TEXT PRIMARY KEY, thread_id TEXT NOT NULL REFERENCES thread(id), data TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS browser_session (
+        id TEXT PRIMARY KEY, issuer TEXT NOT NULL, origin TEXT NOT NULL,
+        csrf TEXT NOT NULL, expires INTEGER NOT NULL
+      );
     `);
     this.db.prepare("UPDATE message SET state='uncertain' WHERE state='sending'").run();
+  }
+
+  browserSession(id, origin, now) {
+    return this.db.prepare('SELECT csrf, expires FROM browser_session WHERE id=? AND origin=? AND expires>?').get(id, origin, now);
+  }
+
+  pruneBrowserSessions(issuer, now) {
+    this.db.prepare('DELETE FROM browser_session WHERE expires<=? OR issuer<>?').run(now, issuer);
+  }
+
+  saveBrowserSession(session, previousId, now) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.pruneBrowserSessions(session.issuer, now);
+      if (previousId) this.deleteBrowserSession(previousId);
+      if (this.db.prepare('SELECT count(*) AS count FROM browser_session').get().count >= 256) {
+        throw fail(429, '活动登录数过多，请先退出不用的设备。');
+      }
+      this.db.prepare('INSERT INTO browser_session (id, issuer, origin, csrf, expires) VALUES (?, ?, ?, ?, ?)').run(
+        session.id, session.issuer, session.origin, session.csrf, session.expires,
+      );
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  deleteBrowserSession(id) {
+    this.db.prepare('DELETE FROM browser_session WHERE id=?').run(id);
   }
 
   thread(id) {

@@ -37,8 +37,8 @@ const t3HistoryPath = '/api/remote/t3-history';
 
 function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, t3History: suppliedHistory, reportError = report } = {}) {
   const config = readConfig(rawConfig);
-  const auth = createAuth(config.key);
   const state = new RemoteState(config.stateDir);
+  const auth = createAuth(config.key, state);
   const files = createFiles(config.stateDir);
   const renderNav = renderWorkbenchNav;
   const environment = { stateDir: config.stateDir, projects: config.projects, config, repoRoot, renderNav };

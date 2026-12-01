@@ -40,7 +40,7 @@ install -D -m 755 ecc2/target/release/ecc-tui "$HOME/.local/bin/ecc-tui"
 
 ## 配置服务
 
-把配置和访问密钥放在 checkout 以外的用户配置目录。访问密钥用于浏览器登录，登录后的会话通过 Cookie 认证，请求修改操作还需携带服务器签发的 CSRF 值。登录有效期为 12 小时，重启服务后重新登录。密钥应以文件保存，通过受控渠道交给使用者。
+把配置和访问密钥放在 checkout 以外的用户配置目录。访问密钥用于浏览器登录。登录态通过浏览器 Cookie 与 `stateDir/remote.sqlite` 保存，有效期为 30 天。同一浏览器关闭后重开，或 ECC 服务重启后，仍可访问同一地址。主动退出登录会立即撤销该浏览器的登录态。请求修改操作还需携带服务器签发的 CSRF 值。密钥应以文件保存，通过受控渠道交给使用者。
 
 ```bash
 install -d -m 700 "$HOME/.config/ecc-remote"
@@ -184,8 +184,11 @@ ECC 页面使用流式响应传输会话和工具更新，工作台域名跳过�
 ```bash
 systemctl --user stop ecc-remote.service
 git pull --ff-only
+npm ci --omit=dev
 systemctl --user start ecc-remote.service
 journalctl --user -u ecc-remote.service -n 80 --no-pager
 ```
 
-更换访问密钥后重启服务，并通过受控渠道交付新密钥。模型认证由配置的 Codex 用户环境管理，可在该环境下重新执行 `codex login`，再启动服务。
+如果 systemd 使用独立 Git worktree 作为发布目录，先在该目录安装锁定的运行依赖，再切换服务。用服务所用的 Node.js 版本安装依赖，验证线上控制面板能加载数据。控制面板读取已有 ECC2 数据库时会加载 `sql.js`，可用终端还需要 `node-pty` 的原生模块。
+
+更换访问密钥后重启服务，并通过受控渠道交付新密钥。重启会撤销旧密钥签发的登录态。模型认证由配置的 Codex 用户环境管理，可在该环境下重新执行 `codex login`，再启动服务。

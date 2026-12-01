@@ -15,6 +15,7 @@ const { within } = require('./files');
 const prefix = '/review';
 const version = require('../../../package.json').version;
 const maxResponse = 72 * 1024 * 1024;
+const reviewAccessDuration = 12 * 60 * 60 * 1000;
 const allowedTypes = /\.(?:md|markdown|html?)$/i;
 const privateParts = /^(?:\.git|\.ssh|\.aws|\.gnupg|\.ecc|\.env(?:\..*)?|auth\.json|\.npmrc|\.netrc)$/i;
 const rootAssets = /(["'`=])(\/(?:api\/|events\/|artifact\/|canvas\/|canvas\.css\b|client\.js\b|sdk\.js\b|ui-canvas\.css\b|ui-client\.js\b|ui-editor\.js\b))/g;
@@ -102,7 +103,7 @@ function createCanvasSurface({ stateDir, projects, renderNav = () => '', config 
     if (grants.size >= 1024) throw fail(429, '审阅资源连接过多，请关闭不用的审阅页面。');
     const token = randomBytes(24).toString('hex');
     grants.set(token, {
-      key, index, expires: context.session?.expires || now + 12 * 60 * 60 * 1000,
+      key, index, expires: Math.min(context.session?.expires ?? Infinity, now + reviewAccessDuration),
       authorized: typeof context.isAuthorized === 'function' ? context.isAuthorized : () => true,
     });
     grantIndex.set(index, token);
@@ -174,7 +175,9 @@ function createCanvasSurface({ stateDir, projects, renderNav = () => '', config 
       child.on('response', response => {
         const type = response.headers['content-type'] || 'application/octet-stream';
         if (type.startsWith('text/event-stream') || url.pathname === '/api/await') {
-          const remaining = context.session?.expires ? Math.max(0, context.session.expires - Date.now()) : 12 * 60 * 60 * 1000;
+          const now = Date.now();
+          const expires = Math.min(context.session?.expires ?? Infinity, now + reviewAccessDuration);
+          const remaining = Math.max(0, expires - now);
           const expiry = setTimeout(() => { child.destroy(); res.end(); }, remaining);
           expiry.unref();
           res.once('close', () => clearTimeout(expiry));
