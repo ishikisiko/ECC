@@ -9,13 +9,14 @@
     <link rel="stylesheet" href="/sessions/responsive.css" />
   </head>
   <body>
+    <!-- ECC_WORKBENCH_NAV -->
     <div class="workspace" id="workspace">
       <aside class="sidebar" id="sidebar" aria-label="会话导航">
         <div class="brand">
-          <a href="/sessions" aria-label="ECC 会话首页">ECC<span>远程会话</span></a
-          ><button type="button" class="icon mobile-only" id="close-sidebar" aria-label="关闭会话列表">×</button>
+          <a href="/sessions" aria-label="ECC 会话首页"><img class="ecc-emblem" src="/workbench/ecc-icon.svg" alt="" /><span class="brand-text">ECC <small>会话</small></span></a>
+          <button type="button" class="icon mobile-only" id="close-sidebar" aria-label="关闭会话列表">×</button>
         </div>
-        <button type="button" class="primary" id="new-thread">＋ 新建会话</button>
+        <button type="button" class="primary" id="new-thread"><span aria-hidden="true">＋</span> 新建会话</button>
         <label class="field compact"
           >项目<select id="project-filter" aria-label="筛选项目">
             <option value="">全部项目</option>
@@ -23,12 +24,13 @@
         >
         <input id="thread-search" type="search" placeholder="搜索会话" aria-label="搜索会话" />
         <label class="check"><input id="show-archived" type="checkbox" />显示已归档会话</label>
+        <div class="list-heading"><span>会话记录</span><span id="thread-count" aria-label="会话数量">0</span></div>
         <nav id="thread-list" class="thread-list" aria-label="会话列表"></nav>
-        <div class="sidebar-footer"><button type="button" id="refresh-threads">刷新列表</button><button type="button" id="logout">退出登录</button></div>
+        <div class="sidebar-footer"><button type="button" id="refresh-threads">刷新列表</button><button type="button" id="theme-toggle">切换为浅色</button><button type="button" id="logout">退出登录</button></div>
       </aside>
       <main class="main">
         <header class="topbar">
-          <button type="button" class="icon mobile-only" id="open-sidebar" aria-label="打开会话列表">☰</button>
+          <button type="button" class="icon mobile-only" id="open-sidebar" aria-label="打开会话列表" aria-controls="sidebar" aria-expanded="false">☰</button>
           <div class="heading">
             <h1 id="thread-title">远程会话</h1>
             <p id="thread-project">选择会话或新建任务</p>
@@ -39,8 +41,9 @@
         </header>
         <div id="notice" class="notice" role="alert" hidden></div>
         <div id="empty-state" class="empty-state">
-          <h2>开始处理项目</h2>
-          <p>选择服务器上的项目，即可在这里查看进度、发送指令和处理审批。</p>
+          <img class="empty-emblem ecc-emblem" src="/workbench/ecc-icon.svg" alt="" />
+          <h2>开始一个会话</h2>
+          <p>选择项目并描述任务。运行进度、文件改动和需要确认的操作会显示在会话里。</p>
           <button type="button" class="primary" id="empty-new-thread">新建会话</button>
         </div>
         <section class="conversation" id="conversation" aria-label="会话内容" hidden>
@@ -63,8 +66,8 @@
                 <label class="file-button" title="添加图片或文件">附件<input id="attachments" type="file" multiple aria-label="添加附件" /></label><button type="button" id="skills-toggle">技能</button
                 ><label class="sr-only" for="delivery">发送方式</label
                 ><select id="delivery">
-                  <option value="queue">完成当前任务后发送</option>
-                  <option value="steer">立即补充到当前任务</option>
+                  <option value="queue">排队发送</option>
+                  <option value="steer">立即补充指令</option>
                 </select>
               </div>
               <div class="composer-actions"><button type="button" class="danger" id="interrupt" hidden>停止任务</button><button type="submit" class="primary" id="send">发送</button></div>
@@ -120,13 +123,14 @@
         </section>
       </aside>
     </div>
+    <button type="button" id="pane-backdrop" class="pane-backdrop" aria-label="关闭侧栏" tabindex="-1" hidden></button>
     <dialog id="new-dialog">
       <form id="new-form">
         <div class="dialog-heading">
           <h2>新建会话</h2>
           <button type="button" class="icon" id="cancel-new" aria-label="关闭新建会话">×</button>
         </div>
-        <label class="field">项目<select id="new-project" required></select></label><label class="field">名称<input id="new-name" maxlength="160" placeholder="可留空，稍后命名" /></label
+        <label class="field">项目<select id="new-project" required></select></label><label class="field">名称<input id="new-name" maxlength="150" placeholder="可留空，稍后命名" /></label
         ><label class="field">模型<select id="new-model"></select></label><label class="field">思考强度<select id="new-effort"></select></label>
         <div class="form-grid">
           <label class="field"
@@ -150,7 +154,7 @@
           <h2 id="text-title"></h2>
           <button type="button" class="icon" id="cancel-text" aria-label="关闭对话框">×</button>
         </div>
-        <label class="field" id="text-label"><span id="text-prompt"></span><input id="text-value" maxlength="160" /></label>
+        <label class="field" id="text-label"><span id="text-prompt"></span><input id="text-value" maxlength="150" /></label>
         <div class="dialog-actions"><button class="primary" type="submit">保存</button></div>
       </form>
     </dialog>

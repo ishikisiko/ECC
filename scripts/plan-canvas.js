@@ -200,6 +200,11 @@ function sleep(ms) {
 // disagree about the protocol.
 async function ensureServer({ stateDir, port, force = false }) {
   const health = await healthCheck(port);
+  const recorded = readServerInfo(stateDir);
+  if (health && recorded?.managedBy === 'ecc-remote') {
+    if (health.version !== VERSION || force) throw new Error('审阅服务由 ECC 工作台管理，请更新并重启工作台后重试。');
+    return port;
+  }
   if (health && health.version === VERSION && !force) return port;
   if (health) {
     await request(port, 'POST', '/shutdown').catch(() => {});
@@ -256,7 +261,9 @@ async function cmdOpen(file, args, { stateDir, port }, profile = PLAN_PROFILE) {
   }
   if (res.statusCode === 409) return res.body;
   if (res.statusCode !== 200) throw new Error(res.body.error || `open failed (HTTP ${res.statusCode})`);
-  const url = `http://${DEFAULT_HOST}:${port}${res.body.url}`;
+  const recorded = readServerInfo(stateDir);
+  const publicBase = recorded?.managedBy === 'ecc-remote' ? recorded.publicBase : null;
+  const url = publicBase ? publicBase + res.body.url : `http://${DEFAULT_HOST}:${port}${res.body.url}`;
   const launchResult = args.includes('--no-open') ? { opened: false, reason: 'no-open-flag' } : openBrowser(url);
   const launched = launchResult.opened;
   return {
@@ -375,6 +382,9 @@ async function cmdEnd(file, { port }) {
 }
 
 async function cmdStop({ stateDir, port }) {
+  if (readServerInfo(stateDir)?.managedBy === 'ecc-remote') {
+    throw new Error('审阅服务由 ECC 工作台管理，请通过工作台服务管理它。');
+  }
   if (!(await healthCheck(port))) return { status: 'not running' };
   await request(port, 'POST', '/shutdown').catch(() => {});
   fs.rmSync(serverInfoPath(stateDir), { force: true });

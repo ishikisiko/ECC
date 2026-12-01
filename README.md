@@ -1118,7 +1118,7 @@ python3 ./ecc_dashboard.py
 - Search and filter across all components
 ### 远程 Codex 会话
 
-这个 fork 提供带登录的浏览器工作台。可以选择服务器上的项目，新建或继续会话，发送消息、查看实时输出、处理审批、上传附件和检查变更。原有 ECC 能力目录可从工作台打开。安装条件、访问密钥、systemd 和自有域名配置见[部署说明](docs/remote-dashboard.md)。
+这个 fork 将 ECC 原版技能目录、Control Pane、Plan Canvas、UI Canvas、记忆库和终端面板接入同一个网页登录入口。会话页支持在服务器项目中运行 Codex、查看实时输出、回复审批、上传附件和审阅改动。安装、登录和自有域名配置见[部署说明](docs/remote-dashboard.md)。
 
 </details>
 

@@ -708,7 +708,7 @@ function createPlanCanvasServer({
     if (!assetPath) {
       let content;
       try {
-        content = fs.readFileSync(session.file, 'utf8');
+        content = readSiblingAsset(path.dirname(session.file), session.file).data.toString('utf8');
       } catch {
         return sendHtml(res, 404, `<h1>Artifact missing</h1><p>${escapeHtml(session.file)} no longer exists.</p>`);
       }

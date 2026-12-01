@@ -509,7 +509,9 @@ function renderControlPaneHtml() {
       return '<table><thead><tr><th>State</th><th>Session</th><th>Harness</th><th>Worktree</th><th>Updated</th></tr></thead><tbody>' +
         sessions.map(session => '<tr>' +
           '<td>' + statePill(session.state) + '</td>' +
-          '<td><strong>' + escapeHtml(session.id) + '</strong><br><span class="subtle">' + escapeHtml(session.task) + '</span></td>' +
+          '<td><strong>' + (typeof session.url === 'string' && session.url.startsWith('/sessions#')
+            ? '<a href="' + escapeHtml(session.url) + '">' + escapeHtml(session.id) + '</a>'
+            : escapeHtml(session.id)) + '</strong><br><span class="subtle">' + escapeHtml(session.task) + '</span></td>' +
           '<td>' + escapeHtml(session.agentType || session.harness) + '<br><span class="subtle">' + escapeHtml((session.detectedHarnesses || []).join(', ')) + '</span></td>' +
           '<td>' + escapeHtml(session.worktree ? session.worktree.branch || session.worktree.path : '-') + '</td>' +
           '<td>' + escapeHtml(session.updatedAt || '-') + '</td>' +

@@ -92,7 +92,15 @@ function sendText(res, statusCode, body, contentType = 'text/plain; charset=utf-
 
 async function readRequestJson(req) {
   const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
+  let size = 0;
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    size += chunk.length;
+    if (size > 64 * 1024) {
+      req.resume();
+      throw Object.assign(new Error('Request body is too large.'), { status: 413 });
+    }
+    chunks.push(chunk);
+  }
   if (chunks.length === 0) return {};
   const raw = Buffer.concat(chunks).toString('utf8').trim();
   if (!raw) return {};
@@ -105,7 +113,7 @@ function runAction(action, options = {}) {
     const startedAt = new Date().toISOString();
     const child = spawn(action.command, action.args, {
       cwd: action.cwd,
-      env: process.env,
+      env: options.env || process.env,
       stdio: ['ignore', 'pipe', 'pipe']
     });
     const readStdout = captureActionOutput(child.stdout);
@@ -161,6 +169,9 @@ function createControlPaneServer(options = {}) {
     env: options.env || process.env
   });
   const baseQuery = options.query || '';
+  const buildSnapshot = settings => buildControlPaneSnapshot({
+    ...settings, additionalSessions: options.additionalSessions, actionCommand: options.actionCommand, actionCwd: options.actionCwd
+  });
   const allowedHostnames = buildAllowedHostnames(host);
 
   // Live control-plane view: sessions + proximity scan + coordination
@@ -170,7 +181,7 @@ function createControlPaneServer(options = {}) {
     projection: options.projection || {},
     viewOptions: options.viewOptions || {},
     buildSnapshot: () =>
-      buildControlPaneSnapshot({
+      buildSnapshot({
         repoRoot,
         dbPath: resolvedConfig.dbPath,
         stateDbPath: resolvedConfig.stateDbPath,
@@ -221,7 +232,7 @@ function createControlPaneServer(options = {}) {
       }
 
       if (req.method === 'GET' && requestUrl.pathname === '/api/snapshot') {
-        const snapshot = await buildControlPaneSnapshot({
+        const snapshot = await buildSnapshot({
           repoRoot,
           dbPath: resolvedConfig.dbPath,
           stateDbPath: resolvedConfig.stateDbPath,
@@ -241,7 +252,7 @@ function createControlPaneServer(options = {}) {
       }
 
       if (req.method === 'GET' && requestUrl.pathname === '/api/proximity') {
-        const snapshot = await buildControlPaneSnapshot({
+        const snapshot = await buildSnapshot({
           repoRoot,
           dbPath: resolvedConfig.dbPath,
           stateDbPath: resolvedConfig.stateDbPath,
@@ -289,6 +300,8 @@ function createControlPaneServer(options = {}) {
         const body = await readRequestJson(req);
         const action = buildControlPaneAction(decodeURIComponent(actionMatch[1]), {
           repoRoot,
+          command: options.actionCommand,
+          cwd: options.actionCwd,
           query: body.query || baseQuery,
           limit: body.limit || 25
         });
@@ -303,7 +316,7 @@ function createControlPaneServer(options = {}) {
           return;
         }
 
-        const result = await runAction(action);
+        const result = await runAction(action, { env: options.actionEnv });
         sendJson(res, result.ok ? 200 : 500, {
           ...result,
           commandLine: action.commandLine
@@ -354,7 +367,7 @@ function createControlPaneServer(options = {}) {
 
       sendJson(res, 404, { ok: false, error: 'not found' });
     } catch (error) {
-      sendJson(res, 500, {
+      sendJson(res, error.status || 500, {
         ok: false,
         error: error.message
       });

@@ -2,6 +2,7 @@
 
 const { createHash, randomBytes, timingSafeEqual } = require('node:crypto');
 const { fail } = require('./state');
+const { workbenchLoginPath } = require('./workbench');
 
 const token = () => randomBytes(32).toString('base64url');
 const hash = input => createHash('sha256').update(input).digest();
@@ -130,7 +131,7 @@ function createAuth(key) {
 }
 
 function renderLogin(res, status, next) {
-  const action = next === '/catalog' ? '/login?next=%2Fcatalog' : '/login';
+  const action = workbenchLoginPath(next);
   const alert = status === 401 ? '<p role="alert">登录密钥不正确。</p>' : '';
   send(res, status, `<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>登录 ECC</title>

@@ -8,9 +8,15 @@ const { CodexConnection } = require('./codex');
 const { RemoteSessions } = require('./sessions');
 const { RemoteState, readConfig, fail, identifier } = require('./state');
 const { createFiles, listFiles, fileText } = require('./files');
+const { renderWorkbenchNav, workbenchDestination, workbenchLoginPath } = require('./workbench');
+const { createControlSurface } = require('./control-surface');
+const { createCanvasSurface } = require('./canvas-surface');
+const { createMemorySurface } = require('./memory-surface');
+const { createTerminalSurface } = require('./terminal-surface');
 const { headers, send, requestBase, enforceOrigin, jsonBody, createAuth, renderLogin } = require('./http');
 
 const webRoot = path.join(__dirname, 'web');
+const repoRoot = path.resolve(__dirname, '../../..');
 const pageFiles = new Map([
   ['/sessions', ['index.html', 'text/html; charset=utf-8']],
   ['/remote/app.js', ['app.js', 'text/javascript; charset=utf-8']],
@@ -28,16 +34,30 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, repo
   const auth = createAuth(config.key);
   const state = new RemoteState(config.stateDir);
   const files = createFiles(config.stateDir);
+  const environment = { stateDir: config.stateDir, projects: config.projects, config, repoRoot, renderNav: renderWorkbenchNav };
+  const canvas = createCanvasSurface(environment);
   const engine = suppliedEngine || new CodexConnection({
     command: config.codexCommand,
-    env: { ...process.env, CODEX_HOME: config.codexHome },
+    env: { ...process.env, ...canvas.agentEnvironment, CODEX_HOME: config.codexHome },
     cwd: config.stateDir,
   });
   const sessions = new RemoteSessions({ config, auth, state, engine, files, reportError });
+  const surfaces = [
+    createControlSurface({ ...environment, listSessions: () => state.threads().map(thread => ({
+      ...thread, active: Boolean(sessions.runtime.get(thread.id)?.active),
+      projectName: config.projects.get(thread.projectId)?.name,
+      workingDir: config.projects.get(thread.projectId)?.path,
+    })) }),
+    canvas,
+    createMemorySurface(environment),
+    createTerminalSurface(environment),
+  ];
   const catalog = createDashboardServer({
-    render: data => renderHTML(data, { remoteCatalog: true }),
+    render: data => renderHTML(data, { remoteCatalog: true })
+      .replace('<body>', '<body>' + renderWorkbenchNav('catalog')),
   });
   const streams = new Set();
+  const workbenchStreams = new Map();
   const inFlight = new Set();
   const rate = new Map();
   let closeTask;
@@ -62,13 +82,17 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, repo
 
   async function route(req, res) {
     const origin = requestBase(req, config, server.address()?.port ?? config.port);
-    enforceOrigin(req, origin);
     if (!req.url?.startsWith('/') || req.url.startsWith('//')) throw fail(400, '请求地址无效。');
     const url = new URL(req.url, origin);
+    if (url.origin !== origin) throw fail(400, '请求地址无效。');
     const { pathname } = url;
     if (!['GET', 'POST'].includes(req.method)) throw fail(405, '请求方法不受支持。');
+    // The sandboxed review iframe has an opaque origin. Only its scoped
+    // artifact capability may bypass the account cookie and Origin check.
+    if (canvas.isArtifactRoute?.(pathname)) return canvas.handleArtifact(req, res, url);
+    enforceOrigin(req, origin);
     if (pathname === '/login') {
-      const next = url.searchParams.get('next') === '/catalog' ? '/catalog' : '/sessions';
+      const next = workbenchDestination(url.searchParams.get('next'));
       if (req.method === 'POST') return auth.login(req, res, origin, next);
       if (auth.read(req, origin)) return redirect(res, next);
       return renderLogin(res, 200, next);
@@ -76,19 +100,41 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, repo
     const session = auth.read(req, origin);
     if (!session) {
       if (pathname.startsWith('/api/') || req.method === 'POST') throw fail(401, '请先登录。');
-      return redirect(res, ['/', '/catalog'].includes(pathname) ? '/login?next=%2Fcatalog' : '/login');
+      return redirect(res, workbenchLoginPath(workbenchDestination(pathname)));
     }
-    limit(session);
+    limit(session, pathname);
     if (req.method === 'POST' && req.headers['x-ecc-csrf'] !== session.csrf) throw fail(403, '请求校验已过期，请刷新重试。');
     if (pathname === '/logout' && req.method === 'POST') {
       rate.delete(session.token);
+      rate.delete(session.token + ':terminal');
+      for (const [stream, owner] of workbenchStreams) if (owner === session.token) stream.end();
       return auth.logout(res, session, origin);
+    }
+    if (req.method === 'GET' && pathname === '/workbench/navigation.css') {
+      return send(res, 200, fs.readFileSync(path.join(webRoot, 'navigation.css')), 'text/css; charset=utf-8');
+    }
+    if (req.method === 'GET' && pathname === '/workbench/ecc-icon.svg') {
+      return send(res, 200, fs.readFileSync(path.join(repoRoot, 'assets/ecc-icon.svg')), 'image/svg+xml; charset=utf-8');
+    }
+    const surface = surfaces.find(candidate => candidate.matches(pathname));
+    if (surface) {
+      if (req.method === 'GET' && /^\/(?:review\/(?:events\/|api\/await$)|terminal\/events(?:\/|$))/.test(pathname)) {
+        trackWorkbenchStream(req, res, origin, session);
+      }
+      return surface.handle(req, res, url, {
+        csrf: session.csrf, origin, session,
+        isAuthorized: () => auth.check(req, origin, session),
+      });
     }
     if (req.method === 'GET' && ['/remote', '/remote/'].includes(pathname)) return redirect(res, '/sessions' + url.search);
     const page = pageFiles.get(pathname.replace(/^\/sessions\//, '/remote/'));
     if (req.method === 'GET' && page) {
       const [filename, type] = page;
-      return send(res, 200, fs.readFileSync(path.join(webRoot, filename)), type, { 'Content-Security-Policy': webCsp });
+      const file = path.join(webRoot, filename);
+      const payload = filename === 'index.html'
+        ? fs.readFileSync(file, 'utf8').replace('<!-- ECC_WORKBENCH_NAV -->', renderWorkbenchNav('sessions'))
+        : fs.readFileSync(file);
+      return send(res, 200, payload, type, { 'Content-Security-Policy': webCsp });
     }
     if (req.method === 'GET' && ['/', '/catalog', '/api/data', '/api/activity'].includes(pathname)) {
       // The outer service authenticates and validates the originating site.
@@ -126,18 +172,33 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, repo
     }
     if (action === 'events') {
       state.thread(id);
-      if (streams.size >= 32) throw fail(429, '实时连接过多，请关掉已有的标签页。');
+      if (streams.size + workbenchStreams.size >= 32) throw fail(429, '实时连接过多，请关掉已有的标签页。');
       return attachStream(req, res, origin, session, id);
     }
     throw fail(404, '找不到该操作。');
   }
 
-  function limit(session) {
+  function trackWorkbenchStream(req, res, origin, session) {
+    if (workbenchStreams.size + streams.size >= 32) throw fail(429, '实时连接过多，请关掉不用的标签页。');
+    workbenchStreams.set(res, session.token);
+    const timer = setInterval(() => {
+      if (!auth.check(req, origin, session)) res.end();
+    }, 10_000);
+    timer.unref();
+    res.once('close', () => {
+      clearInterval(timer);
+      workbenchStreams.delete(res);
+    });
+  }
+
+  function limit(session, pathname) {
     const now = monotonic();
     for (const [id, bucket] of rate) if (bucket.end < now) rate.delete(id);
-    const bucket = rate.get(session.token) || { count: 0, end: now + 60_000 };
-    if (++bucket.count > 360) throw fail(429, '请求过于频繁，请稍后重试。');
-    rate.set(session.token, bucket);
+    const typing = pathname === '/terminal/input';
+    const key = typing ? session.token + ':terminal' : session.token;
+    const bucket = rate.get(key) || { count: 0, end: now + 60_000 };
+    if (++bucket.count > (typing ? 1800 : 360)) throw fail(429, '请求过于频繁，请稍后重试。');
+    rate.set(key, bucket);
   }
 
   async function projectRoute(res, id, action, url) {
@@ -231,9 +292,10 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, repo
   function close() {
     if (!closeTask) closeTask = (async () => {
       for (const stream of streams) stream.end();
+      for (const stream of workbenchStreams.keys()) stream.end();
       const stopped = new Promise(resolve => server.close(resolve));
       server.closeIdleConnections();
-      await sessions.close();
+      await Promise.all([sessions.close(), ...surfaces.map(surface => surface.close())]);
       await stopped;
       await Promise.allSettled([...inFlight]);
       state.close();
@@ -241,7 +303,14 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, repo
     return closeTask;
   }
 
-  return { server, start: () => sessions.start(), close, config };
+  return {
+    server,
+    async start() {
+      await canvas.start();
+      return sessions.start();
+    },
+    close, config,
+  };
 }
 
 function redirect(res, location) {

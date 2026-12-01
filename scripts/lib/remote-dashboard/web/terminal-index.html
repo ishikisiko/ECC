@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="ecc-terminal-csrf" content="ECC_TERMINAL_CSRF">
+  <title>ECC 原版终端</title>
+  <link rel="stylesheet" href="/workbench/navigation.css">
+  <link rel="stylesheet" href="/terminal/xterm.css">
+  <link rel="stylesheet" href="/terminal/style.css">
+  <script defer src="/terminal/xterm.js"></script>
+  <script defer src="/terminal/fit.js"></script>
+  <script defer src="/terminal/app.js"></script>
+</head>
+<body>
+  <!-- ECC_WORKBENCH_NAV -->
+  <main class="terminal-workspace">
+    <header class="terminal-toolbar">
+      <div><h1>ECC 原版终端</h1><p>通过键盘操作服务器上的原版面板。</p></div>
+      <div class="terminal-actions"><span id="terminal-status" role="status">正在连接</span>
+        <button id="terminal-start">启动并连接</button>
+        <button id="terminal-detach" disabled>断开操作</button>
+        <button id="terminal-stop" disabled>结束终端</button>
+      </div>
+    </header>
+    <div id="terminal-notice" role="alert" hidden></div>
+    <section class="terminal-frame" aria-label="ECC 终端"><div id="terminal"></div></section>
+    <footer class="terminal-footer">
+      <span>点击面板后可使用键盘。</span>
+      <div class="terminal-keys" aria-label="终端快捷键">
+        <button data-key="Escape">Esc</button><button data-key="Tab">Tab</button>
+        <button data-key="Up" aria-label="方向键向上">↑</button><button data-key="Down" aria-label="方向键向下">↓</button>
+        <button data-key="Left" aria-label="方向键向左">←</button><button data-key="Right" aria-label="方向键向右">→</button>
+        <button data-key="Enter">Enter</button><button data-key="CtrlC">Ctrl+C</button>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>

@@ -100,15 +100,18 @@ function buildControlPaneAction(actionId, options = {}) {
   }
 
   const repoRoot = path.resolve(options.repoRoot || process.cwd());
-  const cwd = path.join(repoRoot, 'ecc2');
+  const cwd = options.cwd || path.join(repoRoot, 'ecc2');
   const limit = normalizeLimit(options.limit);
   const query = String(options.query || '').trim();
-  const args = definition.args({ limit, query });
+  const cargoArgs = definition.args({ limit, query });
+  const command = options.command;
+  const invocation = Array.isArray(command) ? command : (command ? [command] : null);
+  const args = invocation ? [...invocation.slice(1), ...cargoArgs.slice(3)] : cargoArgs;
   const action = {
     id: actionId,
     label: definition.label,
     description: definition.description,
-    command: 'cargo',
+    command: invocation ? invocation[0] : 'cargo',
     args,
     cwd,
     executable: definition.executable,

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ECC 统一记忆</title>
+    <link rel="stylesheet" href="/workbench/navigation.css" />
+    <link rel="stylesheet" href="/memory/style.css" />
+  </head>
+  <body>
+    <!-- ECC_WORKBENCH_NAV -->
+    <main class="memory-app">
+      <header class="page-heading">
+        <div>
+          <p class="eyebrow">ECC MEMORY VAULT</p>
+          <h1>统一记忆</h1>
+          <p>在项目中保存上下文，并向其他编码工具交接工作。</p>
+        </div>
+        <button type="button" id="new-memory" class="primary">新增记忆</button>
+      </header>
+      <div id="notice" role="status" hidden></div>
+      <section class="filter-panel" aria-label="搜索记忆">
+        <label>项目<select id="project"></select></label>
+        <label class="query-field">查找内容<input id="query" type="search" maxlength="500" placeholder="搜索标题、正文或标签" /></label>
+        <label
+          >类型<select id="kind">
+            <option value="">全部类型</option>
+          </select></label
+        >
+        <label>接收工具<input id="target" maxlength="64" placeholder="例如 codex" /></label>
+        <label
+          >条数<select id="limit">
+            <option>20</option>
+            <option selected>40</option>
+            <option>100</option>
+          </select></label
+        >
+        <button type="button" id="search">搜索</button>
+        <div class="scope-picker" role="group" aria-label="搜索范围">
+          <label><input type="checkbox" name="scope" value="project" checked />项目私有</label><label><input type="checkbox" name="scope" value="team" checked />团队共享</label
+          ><label><input type="checkbox" name="scope" value="user" />用户个人</label>
+        </div>
+      </section>
+      <div class="content-grid">
+        <section class="results-panel">
+          <div class="panel-heading">
+            <h2>记忆条目</h2>
+            <span id="result-count"></span>
+          </div>
+          <div id="results"></div>
+        </section>
+        <article id="memory-detail" class="detail-panel">
+          <div class="empty">
+            <h2>选择一条记忆</h2>
+            <p>这里显示完整正文、来源文件和关联条目。</p>
+          </div>
+        </article>
+      </div>
+      <section class="vault-panel">
+        <div class="panel-heading">
+          <h2>存储与检查</h2>
+          <div class="toolbar"><button type="button" id="initialize">初始化所选范围</button><button type="button" id="doctor">检查所选范围</button></div>
+        </div>
+        <div id="roots"></div>
+        <div id="diagnostics" hidden></div>
+      </section>
+    </main>
+    <dialog id="write-dialog">
+      <form id="write-form">
+        <header class="dialog-header">
+          <h2>保存记忆</h2>
+          <button type="button" id="cancel-write" class="icon" aria-label="关闭保存记忆">×</button>
+        </header>
+        <label
+          >操作<select id="write-operation">
+            <option value="save">保存记忆</option>
+            <option value="handoff">交接工作</option>
+          </select></label
+        >
+        <label>标题<input id="write-title" maxlength="200" required /></label>
+        <div class="form-grid">
+          <label
+            >保存范围<select id="write-scope">
+              <option value="project">项目私有</option>
+              <option value="team">团队共享</option>
+              <option value="user">用户个人</option>
+            </select></label
+          ><label>类型<select id="write-kind"></select></label>
+        </div>
+        <div class="form-grid">
+          <label>来源工具<input id="write-source" maxlength="64" placeholder="例如 codex" /></label><label>接收工具<input id="write-targets" placeholder="例如 claude, codex；留空为全部工具" /></label>
+        </div>
+        <label>正文<textarea id="write-body" rows="9" required></textarea></label>
+        <label>标签<input id="write-tags" placeholder="使用英文逗号分隔，例如 worldgen, build" /></label>
+        <label>关联记忆编号<input id="write-links" placeholder="使用英文逗号分隔，可留空" /></label>
+        <p class="form-note">保存后保留原始条目。新内容的审核状态为“待核对”，各工具使用前应检查来源。</p>
+        <div class="dialog-actions"><button type="submit" id="save-memory" class="primary">保存</button></div>
+      </form>
+    </dialog>
+    <script type="module" src="/memory/app.js"></script>
+  </body>
+</html>

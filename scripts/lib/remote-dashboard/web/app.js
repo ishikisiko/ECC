@@ -19,7 +19,8 @@ const state = {
   sending: false,
   loading: false,
   connection: 'offline',
-  selectionGeneration: 0
+  selectionGeneration: 0,
+  completeHistory: new Set()
 };
 const effortLabels = { none: '无', minimal: '最低', low: '低', medium: '中', high: '高', xhigh: '很高', max: '最高', ultra: '极高' };
 const draftKey = id => `ecc-draft-${id}`;
@@ -126,6 +127,7 @@ function renderThreads() {
   }
   if (!threads.length) fragment.append(el('p', 'no-results', query ? '没有找到匹配的会话。' : '这里还没有会话。'));
   $('thread-list').replaceChildren(fragment);
+  $('thread-count').textContent = threads.length;
 }
 
 function upsertThread(thread) {
@@ -185,7 +187,11 @@ function applySnapshot(snapshot, full = true) {
   const wasAtBottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 110;
   state.snapshot = { ...state.snapshot, ...snapshot };
   state.turns = full ? mergeTurns(state.turns, snapshot.turns || []) : mergeTurns(state.turns, snapshot.liveTurns || []);
-  if (full && snapshot.liveTurns?.length) state.turns = mergeTurns(state.turns, snapshot.liveTurns);
+  if (full) {
+    const persisted = new Set((snapshot.turns || []).filter(turn => turn.status !== 'inProgress').map(turn => turn.id));
+    for (const id of persisted) state.completeHistory.add(id);
+    state.turns = mergeTurns(state.turns, (snapshot.liveTurns || []).filter(turn => !persisted.has(turn.id)));
+  }
   if (full && Object.hasOwn(snapshot, 'nextCursor')) state.nextCursor = snapshot.nextCursor;
   upsertThread(snapshot.thread);
   $('thread-title').textContent = snapshot.thread.name || snapshot.thread.preview || '未命名会话';
@@ -220,8 +226,10 @@ function applySnapshot(snapshot, full = true) {
     ? `${{ active: '正在推进', paused: '已暂停', complete: '已完成', blocked: '等待处理' }[goal.status] || goal.status || ''}${goal.tokensUsed ? ` · 已使用 ${goal.tokensUsed.toLocaleString()} token` : ''}`
     : '';
   if (wasAtBottom) scroll.scrollTop = scroll.scrollHeight;
-  if (!full && (snapshot.liveTurns || []).some(turn => turn.omittedItems && turn.status !== 'inProgress')) {
-    refreshCurrent().catch(error => notice(error.message));
+  const completed = (snapshot.liveTurns || []).find(turn => turn.status !== 'inProgress' && !state.completeHistory.has(turn.id));
+  if (!full && completed) {
+    state.completeHistory.add(completed.id);
+    refreshCurrent().catch(error => { state.completeHistory.delete(completed.id); notice(error.message); });
   }
 }
 
@@ -270,6 +278,7 @@ async function selectThread(id) {
   state.selected = id;
   state.snapshot = null;
   state.turns = [];
+  state.completeHistory.clear();
   state.nextCursor = null;
   state.attachments = [];
   state.sendId = null;
@@ -277,7 +286,7 @@ async function selectThread(id) {
   state.selectionGeneration += 1;
   const generation = state.selectionGeneration;
   history.replaceState(null, '', `/sessions#${encodeURIComponent(id)}`);
-  $('workspace').classList.remove('show-sidebar');
+  showSidebar(false);
   try {
     $('message').value = localStorage.getItem(draftKey(id)) || '';
     const meta = JSON.parse(localStorage.getItem(draftMetaKey(id)) || 'null');
@@ -499,7 +508,23 @@ async function listFiles(path = '') {
 
 function showInspector(show) {
   $('inspector').hidden = !show;
+  $('workspace').classList.toggle('show-inspector', show);
   $('details-toggle').setAttribute('aria-expanded', String(show));
+  if (show) showSidebar(false);
+  syncBackdrop();
+}
+function showSidebar(show) {
+  $('workspace').classList.toggle('show-sidebar', show);
+  $('open-sidebar').setAttribute('aria-expanded', String(show));
+  syncBackdrop();
+}
+function syncBackdrop() {
+  $('pane-backdrop').hidden = !($('workspace').classList.contains('show-sidebar') || !$('inspector').hidden);
+}
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  $('theme-toggle').textContent = theme === 'light' ? '切换为深色' : '切换为浅色';
+  try { localStorage.setItem('ecc-theme', theme); } catch {}
 }
 
 async function saveSettings() {
@@ -559,8 +584,22 @@ function setupEvents() {
   for (const id of ['project-filter', 'show-archived']) $(id).addEventListener('change', renderThreads);
   $('thread-search').addEventListener('input', renderThreads);
   $('refresh-threads').addEventListener('click', run(bootstrap));
-  $('open-sidebar').addEventListener('click', () => $('workspace').classList.add('show-sidebar'));
-  $('close-sidebar').addEventListener('click', () => $('workspace').classList.remove('show-sidebar'));
+  $('open-sidebar').addEventListener('click', () => showSidebar(true));
+  $('close-sidebar').addEventListener('click', () => showSidebar(false));
+  $('pane-backdrop').addEventListener('click', () => { showSidebar(false); showInspector(false); });
+  $('theme-toggle').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'));
+  window.addEventListener('keydown', event => {
+    if (event.key === 'Escape') { showSidebar(false); showInspector(false); return; }
+    const panel = matchMedia('(max-width: 760px)').matches && $('workspace').classList.contains('show-sidebar')
+      ? $('sidebar') : matchMedia('(max-width: 1150px)').matches && !$('inspector').hidden ? $('inspector') : null;
+    if (event.key !== 'Tab' || !panel) return;
+    const targets = [...panel.querySelectorAll('button, a[href], input, select, textarea')].filter(node => !node.disabled && node.getClientRects().length);
+    const next = event.shiftKey ? targets.at(-1) : targets[0];
+    if (!panel.contains(document.activeElement) || document.activeElement === (event.shiftKey ? targets[0] : targets.at(-1))) {
+      event.preventDefault();
+      next?.focus();
+    }
+  });
   $('details-toggle').addEventListener('click', () => showInspector($('inspector').hidden));
   $('close-inspector').addEventListener('click', () => showInspector(false));
   $('new-model').addEventListener('change', () => effortOptions($('new-model'), $('new-effort')));
@@ -746,6 +785,7 @@ function setupEvents() {
 }
 
 setupEvents();
+try { setTheme(localStorage.getItem('ecc-theme') === 'light' ? 'light' : 'dark'); } catch { setTheme('dark'); }
 bootstrap().catch(error => {
   connection('offline');
   notice(error.message);

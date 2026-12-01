@@ -1,0 +1,34 @@
+:root { color-scheme: dark; --bg: #080a0e; --surface: #101218; --border: #1d2130; --text: #dfe2e9; --muted: #80859a; --accent: #6885e8; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 13px system-ui, sans-serif; }
+.terminal-workspace { height: calc(100dvh - var(--ecc-workbench-nav-height, 0px)); display: flex; flex-direction: column; padding: 16px 22px; gap: 13px; }
+.terminal-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+h1 { font-size: 18px; margin: 0 0 6px; font-weight: 600; }
+p { margin: 0; color: var(--muted); font-size: 12px; }
+.terminal-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+button { border: 1px solid var(--border); color: var(--text); background: var(--surface); border-radius: 6px; padding: 8px 11px; font: inherit; cursor: pointer; }
+button:hover:enabled { border-color: var(--accent); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+button:disabled { cursor: default; opacity: .45; }
+#terminal-start { background: #263c77; border-color: #3d5ab8; }
+#terminal-status { color: var(--muted); margin-right: 4px; font-size: 12px; }
+#terminal-notice { padding: 10px 12px; background: #33221e; border: 1px solid #674135; border-radius: 6px; }
+.terminal-frame { flex: 1; min-height: 160px; min-width: 0; overflow: hidden; padding: 12px; background: #080a0e; border: 1px solid var(--border); border-radius: 8px; }
+#terminal { width: 100%; height: 100%; }
+.xterm { height: 100%; }
+.xterm-viewport { scrollbar-width: thin; }
+.terminal-footer { display: flex; gap: 12px; align-items: center; justify-content: space-between; color: var(--muted); font-size: 11px; }
+.terminal-keys { display: flex; gap: 5px; }
+.terminal-keys button { padding: 5px 9px; font: 12px ui-monospace, monospace; }
+[hidden] { display: none !important; }
+@media (max-width: 760px) {
+  .terminal-workspace { padding: 12px 10px; gap: 10px; }
+  .terminal-toolbar { align-items: flex-start; gap: 12px; flex-direction: column; }
+  .terminal-actions { width: 100%; }
+  #terminal-status { flex: 1; }
+  .terminal-actions button { padding: 7px 9px; font-size: 12px; }
+  .terminal-frame { padding: 5px; }
+  .terminal-footer { flex-direction: column; align-items: flex-start; }
+  .terminal-keys { width: 100%; flex-wrap: wrap; }
+  .terminal-keys button { flex: 1; }
+}

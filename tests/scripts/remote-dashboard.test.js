@@ -228,7 +228,7 @@ test('ECC catalog has its own authenticated destination and loads the native ski
   assert.match(html, /class="panel active" id="panel-skills"/);
   assert.match(html, /href="\/sessions">返回远程会话/);
   const conversations = await request(f, '/sessions');
-  assert.match(await conversations.text(), /href="\/catalog">ECC 技能目录/);
+  assert.match(await conversations.text(), /href="\/catalog">技能目录/);
   const hostile = await request(f, '/login?next=https%3A%2F%2Fexternal.invalid', {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -526,7 +526,7 @@ test('remote dashboard browser keeps approval and conversation state through a r
   await page.waitForURL('**/catalog');
   await page.locator('#panel-skills.active #sg').waitFor();
   await page.getByRole('link', { name: '返回远程会话' }).click();
-  await page.getByRole('link', { name: 'ECC 技能目录' }).click();
+  await page.getByRole('link', { name: '技能目录', exact: true }).click();
   await page.waitForURL('**/catalog');
   await page.locator('#panel-skills.active #sg').waitFor();
   await page.getByRole('link', { name: '返回远程会话' }).click();

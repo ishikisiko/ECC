@@ -625,13 +625,11 @@ async function buildControlPaneSnapshot(options = {}) {
     },
     connectors: connectorStatus(config, null),
     workItems,
-    actions: buildControlPaneActions({ repoRoot, query, limit })
+    actions: buildControlPaneActions({ repoRoot, query, limit, command: options.actionCommand, cwd: options.actionCwd })
   };
 
   const db = await openSqlDatabase(dbPath);
-  if (!db) {
-    return base;
-  }
+  if (!db) return appendSessions(base, options);
 
   try {
     const sessions = readSessions(db);
@@ -646,7 +644,7 @@ async function buildControlPaneSnapshot(options = {}) {
       const { buildProximitySnapshot } = require('./proximity');
       proximity = buildProximitySnapshot(sessions, { repoRoot, ...(options.proximityOptions || {}) });
     }
-    return {
+    return appendSessions({
       ...base,
       summary: summarizeSessions(sessions),
       sessions,
@@ -664,10 +662,21 @@ async function buildControlPaneSnapshot(options = {}) {
       },
       connectors: connectorStatus(config, db),
       proximity
-    };
+    }, options);
   } finally {
     db.close();
   }
+}
+
+function appendSessions(snapshot, options) {
+  if (!options.additionalSessions) return snapshot;
+  const additional = options.additionalSessions();
+  const existing = new Set(snapshot.sessions.map(session => session.id));
+  const sessions = [...snapshot.sessions, ...additional.filter(session => !existing.has(session.id))];
+  const proximity = options.includeProximity
+    ? require('./proximity').buildProximitySnapshot(sessions, { repoRoot: snapshot.repoRoot, ...(options.proximityOptions || {}) })
+    : snapshot.proximity;
+  return { ...snapshot, sessions, summary: summarizeSessions(sessions), proximity };
 }
 
 module.exports = {

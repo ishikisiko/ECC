@@ -1,11 +1,23 @@
-# 远程会话 Dashboard 部署
+# ECC 远程工作台部署
 
-远程 Dashboard 在浏览器里提供 Codex 会话和 ECC 能力目录。Node.js 服务持有本机 Codex 连接，浏览器通过同源 API 和事件流读取状态、发送输入及处理审批。任务在服务器配置的项目目录中执行。
+远程工作台为 ECC 原版网页工具提供同一个登录入口。Codex 任务在服务器配置的项目目录中执行，浏览器通过同源 API 和事件流读取状态、发送输入及处理审批。
+
+| 页面 | 可用操作 |
+| --- | --- |
+| `/sessions` | Codex 会话、消息队列、审批、附件、历史、归档和项目文件 |
+| `/catalog` | 原版能力目录，查看代理、技能、命令、规则、MCP、钩子和活动 |
+| `/control` | 原版 Control Pane，查看会话、工作树、任务看板、知识图谱、平面视图和 3D 协作空间 |
+| `/review` | 原版 Plan Canvas 和 UI Canvas，打开项目文稿、批注、反馈、确认修改和导出 |
+| `/memory` | 按项目、团队或用户作用域使用 ECC Memory Vault |
+| `/terminal` | 通过浏览器操作原版 `ecc-tui dashboard` |
+
 
 ## 运行条件
 
 - Node.js 22.13 或更新版本。
 - Codex CLI 0.172 或更新版本，并已在服务运行用户下完成登录。
+- 运行 `npm ci` 安装项目依赖。终端面板使用 Node 22 对应的 `node-pty`。
+- 使用仓库 `ecc2/rust-toolchain.toml` 声明的 Rust 工具链构建 ECC2。图谱操作和终端面板共用这个可执行文件。
 - 项目目录、Codex 配置目录和会话状态目录可由该用户访问。
 - 使用独立端口和独立 HTTPS 域名，隧道回源地址指向本机监听端口。
 
@@ -15,6 +27,14 @@
 node --version
 codex --version
 codex login status
+```
+
+在 checkout 内运行以下命令，安装原版 ECC2 可执行文件。
+
+```bash
+npm ci
+cargo build --manifest-path ecc2/Cargo.toml --locked --release
+install -D -m 755 ecc2/target/release/ecc-tui "$HOME/.local/bin/ecc-tui"
 ```
 
 ## 配置服务
@@ -47,6 +67,10 @@ NODE
   "stateDir": "/home/alice/.local/share/ecc-remote",
   "codexHome": "/home/alice/.codex",
   "codexCommand": "/home/alice/.local/bin/codex",
+  "control": {
+    "command": "/home/alice/.local/bin/ecc-tui",
+    "cwd": "/home/alice/code/ecc-remote"
+  },
   "projects": [
     {
       "id": "project",
@@ -57,7 +81,9 @@ NODE
 }
 ```
 
-`projects` 决定页面中可选择的项目。`codexHome` 决定使用的登录、模型、技能和原生会话存储。修改这些目录后，需核对服务运行用户的访问权限。Dashboard 会话记录和附件保存在 `stateDir`，备份时同时保存此目录与所用 Codex 会话存储。
+`projects` 决定页面中可选择的项目。`codexHome` 决定使用的登录、模型、技能和原生会话存储。修改这些目录后，需核对服务运行用户的访问权限。Dashboard 会话记录、附件和评审状态保存在 `stateDir`，备份时同时保存此目录与所用 Codex 会话存储。
+
+`control.cwd` 决定原版 ECC2 的项目配置解析位置。Control Pane 与终端应使用同一套 ECC2 数据库配置。ECC2 的默认会话库为 `~/.claude/ecc2.db`，ECC 工作项使用独立的本机状态库。记忆库采用原版项目和团队目录，用户记忆位于 `~/.ecc/memory/`。
 
 ```bash
 chmod 600 "$HOME/.config/ecc-remote/config.json"
@@ -124,7 +150,10 @@ Dashboard 使用 SSE 传递实时事件。中间反向代理需持续转发事�
 5. 切换网络或关闭页面后重新打开，核对历史、当前任务和排队消息。
 6. 上传附件，检查会话能读取附件，登录后的浏览器能查看或下载对应文件。
 7. 检查更名、分支会话、归档、恢复、项目切换、技能选择、目标和代码变更。
-8. 退出登录后打开 API 和附件地址，核对服务器要求重新登录。
+8. 打开 Control Pane，核对原生会话和工作项，执行知识召回并打开两种协作视图。
+9. 通过评审打开计划或 HTML，将一条批注发回并确认评审状态。
+10. 检查记忆搜索、原文阅读与交接记录的作用域。在终端页启动原版 ECC2 并检查键盘操作。
+11. 退出登录后打开 API 和附件地址，核对服务器要求重新登录。
 
 本机 HTTP 成功只证明本机服务可达。公网验收需通过域名实际完成登录、实时输出和网络恢复，记录所用版本、时间与结果。
 
