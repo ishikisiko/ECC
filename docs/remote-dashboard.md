@@ -1,10 +1,11 @@
 # ECC 远程工作台部署
 
-远程工作台为 ECC 原版网页工具提供同一个登录入口。Codex 任务在服务器配置的项目目录中执行，浏览器通过同源 API 和事件流读取状态、发送输入及处理审批。
+远程工作台为会话和 ECC 原版网页工具提供同一个登录入口。启用 T3 Code 工作区后，浏览器使用 T3 Code 0.1.12 的项目选择、会话启动、分支与工作树选择、搜索、置顶、归档和设置。会话通过同源 WebSocket 更新。
 
 | 页面 | 可用操作 |
 | --- | --- |
-| `/sessions` | Codex 会话、消息队列、审批、附件、历史、归档和项目文件 |
+| `/`、`/sessions` | 配置 T3 Code 后进入原生会话工作区，侧栏提供 ECC 工具入口 |
+| `/classic-sessions` | 原有 ECC Codex 会话、消息队列、审批、附件、历史和归档 |
 | `/catalog` | 原版能力目录，查看代理、技能、命令、规则、MCP、钩子和活动 |
 | `/control` | 原版 Control Pane，查看会话、工作树、任务看板、知识图谱、平面视图和 3D 协作空间 |
 | `/review` | 原版 Plan Canvas 和 UI Canvas，打开项目文稿、批注、反馈、确认修改和导出 |
@@ -92,6 +93,31 @@ node scripts/remote-dashboard.js "$HOME/.config/ecc-remote/config.json"
 
 服务监听 `127.0.0.1`。从配置的公网域名访问时，HTTP `Host` 和浏览器 `Origin` 应与 `publicOrigin` 对应。若只在本机使用，省略 `publicOrigin`，然后从 `http://127.0.0.1:3456` 登录。
 
+## 启用 T3 Code 会话工作区
+
+准备与服务器平台匹配的 T3 Code v0.1.12 运行时。将其可执行文件、`node_modules`、`lib` 和 `resource-monitor` 放在工作台使用的独立版本目录中。使用 Node.js 26.13.1、pnpm 12.14.0 和仓库内的补丁构建 `client/`，与该目录中的 `t3` 可执行文件相邻。构建产物包含 T3 Code 的 MIT 许可证。 [T3 Code v0.1.12](https://github.com/pingdotgg/t3code/releases/tag/v0.1.12)
+
+```bash
+runtime_dir="$HOME/.local/share/ecc-t3-runtime/0.1.12"
+bash scripts/lib/remote-dashboard/t3-client/build.sh --output-dir "$runtime_dir/client"
+"$runtime_dir/t3" --version
+```
+
+在远程工作台的配置文件中加入 `t3`，使用上一步生成的运行时目录和一个空闲的本机端口。
+
+```json
+{
+  "t3": {
+    "binary": "/home/alice/.local/share/ecc-t3-runtime/0.1.12/t3",
+    "port": 3457
+  }
+}
+```
+
+首次启动时，工作台把 `projects` 注册到 T3 Code。后续可以在工作区内添加项目或调整设置。T3 Code 的会话、工作树和设置位于 `stateDir/t3-code`，纳入工作台状态备份。已有 ECC 会话及旧的会话链接仍可在「历史会话」进入。省略 `t3` 配置时，`/sessions` 继续打开原有会话页面。
+
+外部设备统一使用 ECC 登录。工作台在本机启动 T3 Code，向它转发通过 ECC 鉴权的请求。T3 Code 的内部凭据由工作台持有。网站已移除 T3 Code 更新和配对入口、会话 fork 入口及 Issues 页面。Git 分支、工作树与 Pull Requests 保留在会话的项目操作中。
+
 ## 使用 systemd 保持运行
 
 仓库提供 [用户服务示例](../scripts/remote-dashboard.service.example)。示例使用 `~/code/ecc-remote` 作为 checkout，使用 `~/.config/ecc-remote/config.json` 作为配置。实际路径不同就修改 `WorkingDirectory` 和 `ExecStart`。
@@ -135,13 +161,15 @@ ingress:
 
 隧道的 UUID 和 credentials-file 按原有配置保存。命名隧道的 ingress 以最后一条 catch-all 结束。 [Cloudflare 配置文件](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/local-management/configuration-file/)
 
-Dashboard 使用 SSE 传递实时事件。中间反向代理需持续转发事件并关闭响应缓冲，缓存规则需跳过 Dashboard 页面和 `/api/remote/`。Cloudflare Quick Tunnel 的官方限制包括缺少 SSE 支持，部署使用命名隧道。 [Cloudflare Quick Tunnel 限制](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/#limitations)
+原有 ECC 页面使用 SSE，T3 Code 会话、终端和部分预览使用 WebSocket。保留 WebSocket 升级和流式响应，工作台域名跳过代理缓存。Cloudflare Quick Tunnel 缺少 SSE 支持，部署使用命名隧道。 [Cloudflare Quick Tunnel 限制](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/#limitations)
 
 可在域名前再加一层 Cloudflare Access，限定允许登录的邮箱或身份提供者。Access 应覆盖整个域名；启用 Tunnel 的 Protect with Access 或在回源前验证 Access JWT，保证该规则覆盖页面和 API。Dashboard 自己的访问密钥仍按配置保留。 [Cloudflare Access 部署说明](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/)
 
 ## 验证远程使用
 
 使用实际公网域名登录后检查完整操作。
+
+启用 T3 Code 时，从主入口检查新会话选择项目和模型、工作树与基准分支、实时输出、搜索、重命名和归档。刷新后确认同一条会话可继续。可从侧栏打开「历史会话」并按下列步骤验收原有 ECC 功能。
 
 1. 选择项目，新建会话，发出请求并观察实时输出。
 2. 任务运行时发送追问，检查立即追加与排队操作，再取消一条排队消息。

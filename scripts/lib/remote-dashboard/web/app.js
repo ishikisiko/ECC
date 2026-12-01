@@ -2,6 +2,7 @@ import { action, el, printable, renderTimeline } from './render.js';
 import { renderApprovals } from './approvals.js';
 
 const $ = id => document.getElementById(id);
+const conversationPath = location.pathname === '/classic-sessions' ? '/classic-sessions' : '/sessions';
 const state = {
   csrf: '',
   projects: [],
@@ -47,7 +48,7 @@ async function api(path, body) {
   });
   if (response.status === 401) {
     state.source?.close();
-    window.location.assign('/sessions');
+    window.location.assign(conversationPath + location.hash);
     throw new Error('登录已过期，正在返回登录页面。');
   }
   const data = await response.json().catch(() => ({}));
@@ -285,7 +286,7 @@ async function selectThread(id) {
   state.selectedSkills = new Set();
   state.selectionGeneration += 1;
   const generation = state.selectionGeneration;
-  history.replaceState(null, '', `/sessions#${encodeURIComponent(id)}`);
+  history.replaceState(null, '', conversationPath + '#' + encodeURIComponent(id));
   showSidebar(false);
   try {
     $('message').value = localStorage.getItem(draftKey(id)) || '';

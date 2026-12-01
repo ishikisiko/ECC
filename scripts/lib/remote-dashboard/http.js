@@ -37,10 +37,10 @@ function requestBase(req, config, port) {
   throw fail(421, '请求站点无效。');
 }
 
-function enforceOrigin(req, origin) {
+function enforceOrigin(req, origin, requireOrigin = req.method === 'POST') {
   const supplied = req.headers.origin;
   if ((supplied !== undefined && supplied !== origin) ||
-      (req.method === 'POST' && (supplied !== origin || req.headers['sec-fetch-site'] === 'cross-site'))) throw fail(403, '请求来源不匹配。');
+      (requireOrigin && (supplied !== origin || req.headers['sec-fetch-site'] === 'cross-site'))) throw fail(403, '请求来源不匹配。');
 }
 
 async function bodyText(req, max, contentType) {

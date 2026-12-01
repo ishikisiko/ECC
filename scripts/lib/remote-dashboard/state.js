@@ -37,8 +37,16 @@ function readConfig(config) {
     projects.set(id, { id, name, path: canonical });
   }
   for (const dir of [stateDir, codexHome]) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  let t3 = null;
+  if (config.t3 !== undefined) {
+    const t3Port = config.t3?.port ?? 3457;
+    if (!Number.isInteger(t3Port) || t3Port < 1 || t3Port > 65535 || t3Port === port) {
+      throw new Error('T3 Code 工作区需要独立的本机端口。');
+    }
+    t3 = { binary: absolute(config.t3?.binary, 't3.binary'), port: t3Port };
+  }
   return {
-    port, publicOrigin, stateDir, codexHome, key, projects,
+    port, publicOrigin, stateDir, codexHome, key, projects, t3,
     codexCommand: config.codexCommand || 'codex',
     control: config.control,
     memoryHome: config.memoryHome ? absolute(config.memoryHome, 'memoryHome') : null,
