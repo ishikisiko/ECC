@@ -24,15 +24,16 @@
         >
         <input id="thread-search" type="search" placeholder="搜索会话" aria-label="搜索会话" />
         <label class="check"><input id="show-archived" type="checkbox" />显示已归档会话</label>
-        <div class="list-heading"><span>会话记录</span><span id="thread-count" aria-label="会话数量">0</span></div>
+        <div class="list-heading"><span>ECC 会话</span><span id="thread-count" aria-label="会话数量">0</span></div>
         <nav id="thread-list" class="thread-list" aria-label="会话列表"></nav>
+        <button type="button" id="t3-history-entry" class="external-sessions" hidden aria-haspopup="dialog">T3Code 会话<span>只读查看</span></button>
         <div class="sidebar-footer"><button type="button" id="refresh-threads">刷新列表</button><button type="button" id="theme-toggle">切换为浅色</button><button type="button" id="logout">退出登录</button></div>
       </aside>
       <main class="main">
         <header class="topbar">
           <button type="button" class="icon mobile-only" id="open-sidebar" aria-label="打开会话列表" aria-controls="sidebar" aria-expanded="false">☰</button>
           <div class="heading">
-            <h1 id="thread-title">远程会话</h1>
+            <h1 id="thread-title">ECC 会话</h1>
             <p id="thread-project">选择会话或新建任务</p>
           </div>
           <span id="connection" class="connection" role="status">正在连接</span>
@@ -96,11 +97,12 @@
             </select></label
           >
           <p class="muted" id="sandbox-label"></p>
+          <p class="muted working-directory" id="working-directory"></p>
         </section>
         <section>
           <h3>会话操作</h3>
           <div class="action-grid">
-            <button type="button" id="rename">重命名</button><button type="button" id="fork">从此会话分支</button><button type="button" id="archive">归档会话</button
+            <button type="button" id="rename">重命名</button><button type="button" id="pin" aria-pressed="false">置顶会话</button><button type="button" id="archive">归档会话</button
             ><button type="button" id="export">导出记录</button>
           </div>
         </section>
@@ -124,13 +126,16 @@
       </aside>
     </div>
     <button type="button" id="pane-backdrop" class="pane-backdrop" aria-label="关闭侧栏" tabindex="-1" hidden></button>
-    <dialog id="new-dialog">
+    <dialog id="new-dialog" aria-labelledby="new-dialog-title">
       <form id="new-form">
         <div class="dialog-heading">
-          <h2>新建会话</h2>
+          <h2 id="new-dialog-title">新建会话</h2>
           <button type="button" class="icon" id="cancel-new" aria-label="关闭新建会话">×</button>
         </div>
-        <label class="field">项目<select id="new-project" required></select></label><label class="field">名称<input id="new-name" maxlength="150" placeholder="可留空，稍后命名" /></label
+        <label class="field">项目<select id="new-project" required></select></label><label class="field">工作目录<select id="new-workspace"><option value="project">项目原目录</option><option value="worktree" disabled>独立 Git 工作树</option></select></label>
+        <label class="field" id="base-branch-field" hidden>起始分支<select id="new-base-branch"></select></label>
+        <p class="muted" id="workspace-status" role="status"></p>
+        <label class="field">名称<input id="new-name" maxlength="150" placeholder="可留空，稍后命名" /></label
         ><label class="field">模型<select id="new-model"></select></label><label class="field">思考强度<select id="new-effort"></select></label>
         <div class="form-grid">
           <label class="field"
@@ -164,6 +169,17 @@
         <button type="button" class="icon" id="close-file" aria-label="关闭文件">×</button>
       </div>
       <pre id="file-content"></pre>
+    </dialog>
+    <dialog id="t3-history-dialog" aria-labelledby="t3-history-title">
+      <div class="dialog-heading">
+        <div><h2 id="t3-history-title">T3Code 会话</h2><p class="muted">只读查看</p></div>
+        <button type="button" class="icon" id="close-t3-history" aria-label="关闭 T3Code 会话">×</button>
+      </div>
+      <p id="t3-history-status" class="muted" role="status" hidden></p>
+      <div class="history-layout">
+        <nav class="history-sidebar" aria-label="T3Code 会话列表"><div id="t3-history-list"></div><button type="button" id="t3-history-more" hidden>加载更多会话</button></nav>
+        <section class="history-content" aria-label="T3Code 会话记录"><h3 id="t3-history-thread-title">选择会话查看记录</h3><p id="t3-history-project" class="muted"></p><button type="button" id="t3-history-older" hidden>加载更早消息</button><div id="t3-history-messages"></div></section>
+      </div>
     </dialog>
     <script type="module" src="/sessions/app.js"></script>
   </body>

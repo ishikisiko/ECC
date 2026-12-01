@@ -13,42 +13,37 @@ const { createControlSurface } = require('./control-surface');
 const { createCanvasSurface } = require('./canvas-surface');
 const { createMemorySurface } = require('./memory-surface');
 const { createTerminalSurface } = require('./terminal-surface');
-const { createT3Runtime } = require('./t3-runtime');
-const { createT3Gateway, isT3ClientAsset } = require('./t3-gateway');
+const { createT3History } = require('./t3-history');
 const { headers, send, requestBase, enforceOrigin, jsonBody, createAuth, renderLogin } = require('./http');
 
 const webRoot = path.join(__dirname, 'web');
 const repoRoot = path.resolve(__dirname, '../../..');
 const pageFiles = new Map([
+  ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/sessions', ['index.html', 'text/html; charset=utf-8']],
   ['/classic-sessions', ['index.html', 'text/html; charset=utf-8']],
   ['/remote/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/remote/render.js', ['render.js', 'text/javascript; charset=utf-8']],
   ['/remote/approvals.js', ['approvals.js', 'text/javascript; charset=utf-8']],
+  ['/remote/t3-history.js', ['t3-history.js', 'text/javascript; charset=utf-8']],
   ['/remote/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/remote/responsive.css', ['responsive.css', 'text/css; charset=utf-8']],
 ]);
 const webCsp = "default-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 const dashboardCsp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 const monotonic = () => Date.now();
-const nativeMethods = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);
-const nativeApi = /^\/(?:api|oauth|ws|mcp|\.well-known)(?:\/|$)/;
 const catalogRoutes = new Set(['/catalog', '/api/data', '/api/activity']);
+const t3HistoryPath = '/api/remote/t3-history';
 
-function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, t3Runtime: suppliedRuntime, reportError = report } = {}) {
+function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, t3History: suppliedHistory, reportError = report } = {}) {
   const config = readConfig(rawConfig);
   const auth = createAuth(config.key);
   const state = new RemoteState(config.stateDir);
   const files = createFiles(config.stateDir);
-  const useT3 = Boolean(config.t3);
-  const renderNav = active => renderWorkbenchNav(active, useT3);
-  const destination = requested => workbenchDestination(requested, '/sessions', useT3);
+  const renderNav = renderWorkbenchNav;
   const environment = { stateDir: config.stateDir, projects: config.projects, config, repoRoot, renderNav };
   const canvas = createCanvasSurface(environment);
-  const t3Runtime = useT3 ? (suppliedRuntime || createT3Runtime({
-    config, agentEnvironment: canvas.agentEnvironment, reportError,
-  })) : null;
-  const t3Gateway = t3Runtime && createT3Gateway({ endpoint: t3Runtime.endpoint, reportError });
+  const t3History = config.t3History && (suppliedHistory || createT3History({ ...config.t3History, reportError }));
   const engine = suppliedEngine || new CodexConnection({
     command: config.codexCommand,
     env: { ...process.env, ...canvas.agentEnvironment, CODEX_HOME: config.codexHome },
@@ -59,7 +54,7 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, t3Ru
     createControlSurface({ ...environment, listSessions: () => state.threads().map(thread => ({
       ...thread, active: Boolean(sessions.runtime.get(thread.id)?.active),
       projectName: config.projects.get(thread.projectId)?.name,
-      workingDir: config.projects.get(thread.projectId)?.path,
+      workingDir: thread.workingDir || config.projects.get(thread.projectId)?.path,
     })) }),
     canvas,
     createMemorySurface(environment),
@@ -93,63 +88,40 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, t3Ru
   server.headersTimeout = 15_000;
   server.maxConnections = 128;
 
-  if (t3Gateway) server.on('upgrade', (req, socket, head) => {
-    try {
-      const origin = requestBase(req, config, server.address()?.port ?? config.port);
-      const url = requestUrl(req, origin);
-      if (req.method !== 'GET' || !nativeApi.test(url.pathname)) throw fail(404, '找不到该连接。');
-      enforceOrigin(req, origin, true);
-      const session = auth.read(req, origin);
-      if (!session) throw fail(401, '请先登录。');
-      limit(session, url.pathname);
-      t3Gateway.upgrade(req, socket, head, url, origin, session, () => auth.check(req, origin, session));
-    } catch (error) {
-      const status = error.status || 500;
-      if (!error.status) reportError(error);
-      socket.end(`HTTP/1.1 ${status} ${http.STATUS_CODES[status]}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
-    }
-  });
-
   async function route(req, res) {
     const origin = requestBase(req, config, server.address()?.port ?? config.port);
     const url = requestUrl(req, origin);
     const { pathname } = url;
     const surface = surfaces.find(candidate => candidate.matches(pathname));
     const page = pageFiles.get(pathname.replace(/^\/(?:classic-)?sessions\//, '/remote/'));
-    const isNative = useT3 && !surface && !page && !catalogRoutes.has(pathname) &&
-      !['/login', '/logout', '/remote', '/remote/'].includes(pathname) &&
-      !pathname.startsWith('/workbench/') && !pathname.startsWith('/api/remote/');
-    const safe = req.method === 'GET' || req.method === 'HEAD';
-    if (!(isNative ? nativeMethods.has(req.method) : ['GET', 'POST'].includes(req.method))) {
+    if (!['GET', 'POST'].includes(req.method)) {
       throw fail(405, '请求方法不受支持。');
     }
     // The sandboxed review iframe has an opaque origin. Only its scoped
     // artifact capability may bypass the account cookie and Origin check.
     if (canvas.isArtifactRoute?.(pathname)) return canvas.handleArtifact(req, res, url);
-    enforceOrigin(req, origin, isNative ? !safe : req.method === 'POST');
+    enforceOrigin(req, origin);
     if (pathname === '/login') {
-      const next = destination(url.searchParams.get('next'));
+      const next = workbenchDestination(url.searchParams.get('next'));
       if (req.method === 'POST') return auth.login(req, res, origin, next);
       if (auth.read(req, origin)) return redirect(res, next);
       return renderLogin(res, 200, next);
     }
     const session = auth.read(req, origin);
     if (!session) {
-      if (pathname.startsWith('/api/') || !safe || (isNative && nativeApi.test(pathname))) {
+      if (pathname.startsWith('/api/') || req.method !== 'GET') {
         throw fail(401, '请先登录。');
       }
-      return redirect(res, workbenchLoginPath(destination(pathname + url.search)));
+      return redirect(res, workbenchLoginPath(workbenchDestination(pathname)));
     }
-    limit(session, pathname, isNative && safe && isT3ClientAsset(pathname));
-    if (!isNative && req.method === 'POST' && req.headers['x-ecc-csrf'] !== session.csrf) {
+    limit(session, pathname);
+    if (req.method === 'POST' && req.headers['x-ecc-csrf'] !== session.csrf) {
       throw fail(403, '请求校验已过期，请刷新重试。');
     }
     if (pathname === '/logout' && req.method === 'POST') {
       rate.delete(session.token);
       rate.delete(session.token + ':terminal');
-      rate.delete(session.token + ':assets');
       for (const [stream, owner] of workbenchStreams) if (owner === session.token) stream.end();
-      t3Gateway?.dropSession(session.token);
       return auth.logout(res, session, origin);
     }
     if (req.method === 'GET' && pathname === '/workbench/navigation.css') {
@@ -157,9 +129,6 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, t3Ru
     }
     if (req.method === 'GET' && pathname === '/workbench/ecc-icon.svg') {
       return send(res, 200, fs.readFileSync(path.join(repoRoot, 'assets/ecc-icon.svg')), 'image/svg+xml; charset=utf-8');
-    }
-    if (useT3 && pathname === '/workbench/session-entry.js' && req.method === 'GET') {
-      return send(res, 200, fs.readFileSync(path.join(webRoot, 'session-entry.js')), 'text/javascript; charset=utf-8');
     }
     if (surface) {
       if (req.method === 'GET' && /^\/(?:review\/(?:events\/|api\/await$)|terminal\/events(?:\/|$))/.test(pathname)) {
@@ -171,21 +140,15 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, t3Ru
       });
     }
     if (req.method === 'GET' && ['/remote', '/remote/'].includes(pathname)) return redirect(res, '/sessions' + url.search);
-    if (useT3 && pathname === '/sessions' && req.method === 'GET') {
-      const entry = '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>ECC 会话</title>'
-        + '<script defer src="/workbench/session-entry.js"></script>'
-        + '<a href="/">打开会话工作区</a> · <a href="/classic-sessions">历史会话</a></html>';
-      return send(res, 200, entry, 'text/html; charset=utf-8', { 'Content-Security-Policy': webCsp });
-    }
     if (req.method === 'GET' && page) {
       const [filename, type] = page;
       const file = path.join(webRoot, filename);
       const payload = filename === 'index.html'
-        ? fs.readFileSync(file, 'utf8').replace('<!-- ECC_WORKBENCH_NAV -->', renderNav(pathname === '/classic-sessions' && useT3 ? 'classic' : 'sessions'))
+        ? fs.readFileSync(file, 'utf8').replace('<!-- ECC_WORKBENCH_NAV -->', renderNav('sessions'))
         : fs.readFileSync(file);
       return send(res, 200, payload, type, { 'Content-Security-Policy': webCsp });
     }
-    if (req.method === 'GET' && (catalogRoutes.has(pathname) || (!useT3 && pathname === '/'))) {
+    if (req.method === 'GET' && catalogRoutes.has(pathname)) {
       // The outer service authenticates and validates the originating site.
       req.headers.host = '127.0.0.1';
       delete req.headers.origin;
@@ -195,7 +158,12 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, t3Ru
       catalog.emit('request', req, res);
       return;
     }
-    if (isNative) return t3Gateway.handle(req, res, url, origin, session, () => auth.check(req, origin, session));
+    if (pathname === t3HistoryPath || pathname.startsWith(t3HistoryPath + '/')) {
+      if (req.method !== 'GET') throw fail(405, 'T3Code 历史仅供查看。');
+      const result = await readT3History(url);
+      if (!auth.check(req, origin, session)) throw fail(401, '请先登录。');
+      return send(res, 200, result);
+    }
     if (pathname === '/api/remote/bootstrap' && req.method === 'GET') {
       return send(res, 200, await sessions.bootstrap(session.csrf));
     }
@@ -241,24 +209,43 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, t3Ru
     });
   }
 
-  function limit(session, pathname, isClientAsset = false) {
+  async function readT3History(url) {
+    if (url.pathname === t3HistoryPath + '/status') {
+      return { available: Boolean(await t3History?.available()) };
+    }
+    const cursor = url.searchParams.get('cursor');
+    const id = url.pathname === t3HistoryPath ? null : t3ThreadId(url.pathname.slice(t3HistoryPath.length + 1));
+    const result = id === null ? await t3History?.list({ cursor }) : await t3History?.read(id, { cursor });
+    if (!result) throw fail(503, 'T3Code 会话暂时无法读取。');
+    return result;
+  }
+
+  function limit(session, pathname) {
     const now = monotonic();
     for (const [id, bucket] of rate) if (bucket.end < now) rate.delete(id);
     const typing = pathname === '/terminal/input';
-    const key = isClientAsset ? session.token + ':assets' : typing ? session.token + ':terminal' : session.token;
+    const key = typing ? session.token + ':terminal' : session.token;
     const bucket = rate.get(key) || { count: 0, end: now + 60_000 };
-    if (++bucket.count > (typing || isClientAsset ? 1800 : 360)) throw fail(429, '请求过于频繁，请稍后重试。');
+    if (++bucket.count > (typing ? 1800 : 360)) throw fail(429, '请求过于频繁，请稍后重试。');
     rate.set(key, bucket);
   }
 
   async function projectRoute(res, id, action, url) {
-    const project = sessions.project(id);
+    if (action === 'branches') return send(res, 200, await sessions.branches(id));
+    let thread;
+    const threadId = url.searchParams.get('thread');
+    if (threadId !== null && ['files', 'file', 'skills'].includes(action)) {
+      if (!identifier.test(threadId)) throw fail(404, '找不到该会话。');
+      thread = state.thread(threadId);
+      if (thread.projectId !== id) throw fail(404, '找不到该项目中的会话。');
+    }
+    const project = thread ? sessions.workingProject(thread) : sessions.project(id);
     sessions.verifyProject(project);
     const pathQuery = url.searchParams.get('path') || '';
     if (action === 'files') return send(res, 200, listFiles(project, pathQuery));
     if (action === 'file') return send(res, 200, fileText(project, pathQuery));
     if (action === 'skills') {
-      const skills = await sessions.skillList(id);
+      const skills = await sessions.skillList(id, thread);
       return send(res, 200, { skills: skills.map(({ name, description }) => ({ name, description })) });
     }
     throw fail(404, '找不到该项目操作。');
@@ -343,10 +330,9 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, t3Ru
     if (!closeTask) closeTask = (async () => {
       for (const stream of streams) stream.end();
       for (const stream of workbenchStreams.keys()) stream.end();
-      t3Gateway?.close();
       const stopped = new Promise(resolve => server.close(resolve));
       server.closeIdleConnections();
-      await Promise.all([sessions.close(), t3Runtime?.close(), ...surfaces.map(surface => surface.close())]);
+      await Promise.all([sessions.close(), ...surfaces.map(surface => surface.close())]);
       await stopped;
       await Promise.allSettled([...inFlight]);
       state.close();
@@ -358,10 +344,20 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, t3Ru
     server,
     async start() {
       await canvas.start();
-      await Promise.all([sessions.start(), t3Runtime?.start()]);
+      await sessions.start();
     },
     close, config,
   };
+}
+
+function t3ThreadId(segment) {
+  try {
+    const id = decodeURIComponent(segment);
+    if (id && id.length <= 512 && !/[\/\\\u0000-\u001f\u007f]/u.test(id)) return id;
+  } catch {
+    // The browser encodes imported T3Code IDs before adding them to the URL.
+  }
+  throw fail(404, '找不到该 T3Code 会话。');
 }
 
 function requestUrl(req, origin) {

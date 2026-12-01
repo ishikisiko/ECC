@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+const { execFileSync } = require('node:child_process');
 const test = require('node:test');
 
 const [major, minor] = process.versions.node.split('.').map(Number);
@@ -40,7 +41,7 @@ if (major < 22 || (major === 22 && minor < 13)) {
     }
   }
 
-  async function fixture(t) {
+  async function fixture(t, { t3History, legacyT3 = false } = {}) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ecc-workbench-test-'));
     const project = path.join(dir, 'project');
     const stateDir = path.join(dir, 'state');
@@ -59,8 +60,10 @@ if (major < 22 || (major === 22 && minor < 13)) {
       memoryHome: path.join(dir, 'memory-home'),
       projects: [{ id: 'fixture', name: '验收项目', path: project }],
       control: { dbPath: path.join(stateDir, 'ecc2.db'), stateDbPath: path.join(stateDir, 'state.db'), configPath },
+      ...(t3History ? { t3History: { baseDir: path.join(dir, 'standalone-t3'), port: 3773 } } : {}),
+      ...(legacyT3 ? { t3: { binary: path.join(dir, 'retired-t3'), port: 3457 } } : {}),
     };
-    const app = createRemoteDashboard({ config, engine: new TestCodex(), reportError: () => {} });
+    const app = createRemoteDashboard({ config, engine: new TestCodex(), t3History, reportError: () => {} });
     await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
     const f = { dir, project, stateDir, key, app, origin: 'http://127.0.0.1:' + app.server.address().port, cookie: '', csrf: '' };
     t.after(async () => {
@@ -111,6 +114,141 @@ if (major < 22 || (major === 22 && minor < 13)) {
       assert.match(html, /aria-label="ECC 工作台"/, route);
       for (const target of pages) assert.ok(html.includes('href="' + target + '"'), route + ' must link ' + target);
     }
+  });
+
+  test('ECC starts its own sessions from the home page with a retired T3 configuration', async t => {
+    const f = await fixture(t, { legacyT3: true });
+    await f.app.start();
+    assert.equal(fs.existsSync(path.join(f.stateDir, 't3-code')), false);
+    await login(f);
+    const home = await request(f, '/');
+    assert.equal(home.status, 200);
+    assert.match(await home.text(), /id="new-thread"/);
+    assert.equal((await request(f, '/classic-sessions')).status, 200);
+    const status = await request(f, '/api/remote/t3-history/status');
+    assert.deepEqual(await status.json(), { available: false });
+    const created = await request(f, '/api/remote/threads', { projectId: 'fixture', name: 'ECC 离线会话' });
+    assert.equal(created.status, 201);
+    assert.equal((await created.json()).thread.name, 'ECC 离线会话');
+  });
+
+  test('T3 history uses the ECC login, follows availability and exposes read-only routes', async t => {
+    let available = false;
+    let readCount = 0;
+    const thread = { id: 'import:thread%2D1', title: 'T3Code 历史会话' };
+    const history = {
+      available: async () => available,
+      async list({ cursor }) {
+        return available ? { threads: [thread], nextCursor: cursor ?? 'second-page' } : null;
+      },
+      async read(id, { cursor }) {
+        readCount += 1;
+        assert.equal(id, thread.id);
+        return available ? { thread, messages: [], nextCursor: cursor } : null;
+      },
+    };
+    const f = await fixture(t, { t3History: history });
+    const api = '/api/remote/t3-history';
+    const detail = api + '/' + encodeURIComponent(thread.id);
+    assert.equal((await request(f, api + '/status')).status, 401);
+    assert.equal((await request(f, detail)).status, 401);
+    assert.equal(readCount, 0);
+    await login(f);
+    const offline = await request(f, api + '/status');
+    assert.deepEqual(await offline.json(), { available: false });
+    assert.equal(offline.headers.get('cache-control'), 'no-store');
+    assert.equal((await request(f, api)).status, 503);
+    available = true;
+    assert.deepEqual(await (await request(f, api + '/status')).json(), { available: true });
+    assert.deepEqual(await (await request(f, api + '?cursor=second')).json(), { threads: [thread], nextCursor: 'second' });
+    assert.deepEqual(await (await request(f, detail + '?cursor=earlier')).json(), { thread, messages: [], nextCursor: 'earlier' });
+    assert.equal((await request(f, detail, { title: '不允许改名' })).status, 405);
+    assert.equal((await request(f, detail, undefined, { headers: { origin: 'https://outside.invalid' } })).status, 403);
+    assert.equal((await request(f, '/api/auth/session')).status, 404);
+    available = false;
+    assert.deepEqual(await (await request(f, api + '/status')).json(), { available: false });
+    assert.equal((await request(f, detail)).status, 503);
+  });
+
+  test('the browser keeps the ECC worktree session when T3Code becomes available and then stops', {
+    skip: !process.env.ECC_REMOTE_PLAYWRIGHT,
+    timeout: 30000,
+  }, async t => {
+    const { chromium } = require(process.env.ECC_REMOTE_PLAYWRIGHT);
+    let available = false;
+    let listReads = 0;
+    const thread = { id: 'import:history%23', title: '外部测试会话', project: 'T3Code 项目' };
+    const history = {
+      available: async () => available,
+      async list() {
+        listReads++;
+        return available ? { threads: [thread], nextCursor: null } : null;
+      },
+      async read(id, { cursor }) {
+        assert.equal(id, thread.id);
+        const message = cursor ? { id: 'old', role: 'user', text: '较早消息' }
+          : { id: 'new', role: 'assistant', text: '<b>保留消息原文</b>' };
+        return available ? { thread, messages: [message], nextCursor: cursor ? null : 'older' } : null;
+      },
+    };
+    const f = await fixture(t, { t3History: history });
+    const git = args => execFileSync('git', args, { cwd: f.project, stdio: 'ignore' });
+    git(['init', '-b', 'main']);
+    git(['add', '--', '.']);
+    git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-m', 'Start fixture']);
+    const browser = await chromium.launch({ executablePath: process.env.ECC_REMOTE_CHROMIUM, headless: true, args: ['--no-sandbox'] });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1440, height: 920 } });
+    page.setDefaultTimeout(7000);
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(f.origin);
+    await page.getByLabel('访问密钥').fill(f.key);
+    const offline = page.waitForResponse(response => response.url().endsWith('/api/remote/t3-history/status'));
+    await page.getByRole('button', { name: '登录', exact: true }).click();
+    assert.deepEqual(await (await offline).json(), { available: false });
+    const entry = page.locator('#t3-history-entry');
+    assert.equal(await entry.isVisible(), false);
+    await page.locator('#new-thread').click();
+    await page.locator('#new-workspace option[value="worktree"]:not([disabled])').waitFor({ state: 'attached' });
+    await page.locator('#new-workspace').selectOption('worktree');
+    await page.locator('#new-base-branch').selectOption('main');
+    await page.locator('#new-name').fill('独立 ECC 会话');
+    const creation = page.waitForResponse(response => response.url().endsWith('/api/remote/threads') && response.status() === 201);
+    await page.locator('#create-thread').click();
+    const created = (await (await creation).json()).thread;
+    assert.equal(created.workspace, 'worktree');
+    assert.equal(created.baseBranch, 'main');
+    await page.locator('#message').waitFor();
+    await page.locator('#details-toggle').click();
+    await page.locator('#pin').click();
+    await page.locator('#pin[aria-pressed="true"]').waitFor();
+    await page.locator('#close-inspector').click();
+    await page.locator('#message').fill('切换来源时保留的 ECC 草稿');
+    const eccHash = new URL(page.url()).hash;
+    assert.equal(eccHash, '#' + created.id);
+
+    available = true;
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await entry.waitFor();
+    assert.equal(listReads, 0);
+    await entry.click();
+    await page.locator('[data-t3-thread]').click();
+    const messages = page.locator('#t3-history-messages');
+    await messages.getByText('<b>保留消息原文</b>', { exact: true }).waitFor();
+    assert.equal(await messages.locator('b').count(), 0);
+    await page.locator('#t3-history-older').click();
+    await messages.getByText('较早消息', { exact: true }).waitFor();
+    assert.deepEqual(await messages.locator('.history-message-text').allTextContents(), ['较早消息', '<b>保留消息原文</b>']);
+
+    available = false;
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await page.locator('#t3-history-dialog').waitFor({ state: 'hidden' });
+    assert.equal(await entry.isVisible(), false);
+    assert.equal(await messages.locator('article').count(), 0);
+    assert.equal(new URL(page.url()).hash, eccHash);
+    assert.equal(await page.locator('#message').inputValue(), '切换来源时保留的 ECC 草稿');
+    assert.deepEqual(errors, []);
   });
 
   test('cross-surface mutations reject missing CSRF and foreign origins', async t => {

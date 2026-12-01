@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const { randomUUID } = require('node:crypto');
 const { approvalThreadId, approvalDetails, approvalReply } = require('./approvals');
 const { fail, selection } = require('./state');
+const { listBranches, prepareWorkspace, workingProject } = require('./worktrees');
 
 const requestMethods = new Set([
   'item/commandExecution/requestApproval', 'item/fileChange/requestApproval',
@@ -61,6 +62,18 @@ class RemoteSessions extends EventEmitter {
       if (error.code !== 'ENOENT') this.reportError(error);
     }
     throw fail(409, '项目路径已经变更或不可用，请检查服务配置。');
+  }
+
+  workingProject(thread) {
+    const project = this.project(thread.projectId);
+    this.verifyProject(project);
+    return workingProject(this.config, project, thread);
+  }
+
+  branches(id) {
+    const project = this.project(id);
+    this.verifyProject(project);
+    return listBranches(project);
   }
 
   start() {
@@ -167,12 +180,13 @@ class RemoteSessions extends EventEmitter {
     }
     return {
       projects: [...this.config.projects.values()].map(({ id, name }) => ({ id, name })),
-      models, threads: this.state.threads(), engine: ready ? 'ready' : 'offline', csrf,
+      models, threads: this.state.threads().map(thread => ({ ...thread, active: Boolean(this.runtime.get(thread.id)?.active) })),
+      engine: ready ? 'ready' : 'offline', csrf,
     };
   }
 
-  async skillList(id) {
-    const project = this.project(id);
+  async skillList(id, thread) {
+    const project = thread ? this.workingProject(thread) : this.project(id);
     this.verifyProject(project);
     await this.start();
     const result = await this.engine.call('skills/list', { cwds: [project.path] });
@@ -185,10 +199,24 @@ class RemoteSessions extends EventEmitter {
     const options = selection(body);
     const name = title(body.name, '新会话');
     await this.start();
-    const result = await this.engine.call('thread/start', this.nativeSettings(project, options));
-    const thread = this.register(result, project, options, name);
-    if (body.name) await this.engine.call('thread/name/set', { threadId: thread.id, name });
-    return thread;
+    const prepared = await prepareWorkspace(this.config, project, body);
+    let attempted = false;
+    let accepted = false;
+    try {
+      if (this.closed) throw fail(503, '会话服务正在关闭。');
+      attempted = true;
+      const result = await this.engine.call('thread/start', this.nativeSettings({ ...project, path: prepared.data.workingDir }, options));
+      accepted = true;
+      const thread = this.register(result, project, { ...options, ...prepared.data, pinned: false }, name);
+      if (body.name) await this.engine.call('thread/name/set', { threadId: thread.id, name }).catch(this.reportError);
+      return thread;
+    } catch (error) {
+      // A transport failure may have created a native session that still uses this directory.
+      if (!accepted && (!attempted || typeof error.code === 'number')) {
+        await prepared.cleanup().catch(cleanupError => this.reportError(cleanupError));
+      }
+      throw error;
+    }
   }
 
   nativeSettings(project, options) {
@@ -217,8 +245,7 @@ class RemoteSessions extends EventEmitter {
 
   async activate(thread) {
     const live = this.view(thread.id);
-    const project = this.project(thread.projectId);
-    this.verifyProject(project);
+    const project = this.workingProject(thread);
     await this.start();
     if (live.loaded) return;
     if (!live.loading) {
@@ -284,6 +311,7 @@ class RemoteSessions extends EventEmitter {
       case 'approval': return this.answer(thread, body);
       case 'rename': return this.rename(thread, body);
       case 'archive': return this.archive(thread, body);
+      case 'pin': return this.pin(thread, body);
       case 'fork': return this.fork(thread, body);
       case 'queue/cancel': return this.editQueue(thread, body, false);
       case 'queue/retry': return this.editQueue(thread, body, true);
@@ -339,7 +367,7 @@ class RemoteSessions extends EventEmitter {
     const items = text.trim() ? [{ type: 'text', text }] : [];
     for (const file of message.attachments) if (file.mime.startsWith('image/')) items.push({ type: 'localImage', path: file.path });
     if (message.skills.length) {
-      const available = await this.skillList(thread.projectId);
+      const available = await this.skillList(thread.projectId, thread);
       for (const name of message.skills) {
         const selected = available.find(skill => skill.name === name);
         if (!selected?.path) throw fail(400, '当前项目中找不到技能 ' + name + '。');
@@ -389,7 +417,7 @@ class RemoteSessions extends EventEmitter {
       if (this.state.message(message.id)?.state !== 'queued') return;
       const live = this.view(id);
       if (live.active || this.state.thread(id).archived) return;
-      const project = this.project(thread.projectId);
+      const project = this.workingProject(thread);
       const options = message.options;
       const sandboxPolicy = options.sandbox === 'read-only' ? { type: 'readOnly' } : {
         type: 'workspaceWrite', writableRoots: [project.path], excludeSlashTmp: true, excludeTmpdirEnvVar: true,
@@ -466,6 +494,13 @@ class RemoteSessions extends EventEmitter {
     return { thread: updated };
   }
 
+  pin(thread, body) {
+    if (typeof body.pinned !== 'boolean') throw fail(400, '置顶选项无效。');
+    const updated = this.state.saveThread({ ...thread, pinned: body.pinned });
+    this.publish(thread.id);
+    return { thread: updated };
+  }
+
   async archive(thread, body) {
     if (typeof body.archived !== 'boolean') throw fail(400, '归档选项无效。');
     const id = thread.id;
@@ -483,8 +518,7 @@ class RemoteSessions extends EventEmitter {
   }
 
   async fork(thread, body) {
-    const project = this.project(thread.projectId);
-    this.verifyProject(project);
+    const project = this.workingProject(thread);
     if (body.turnId != null && (typeof body.turnId !== 'string' || body.turnId.length > 128)) throw fail(400, '分支位置无效。');
     const name = title(body.name, thread.name.slice(0, 146) + '（分支）');
     await this.start();
@@ -492,7 +526,10 @@ class RemoteSessions extends EventEmitter {
       threadId: thread.id, excludeTurns: true, ...this.nativeSettings(project, thread),
       ...(body.turnId ? { lastTurnId: body.turnId } : {}),
     });
-    const created = this.register(result, project, selection({}, thread), name);
+    const created = this.register(result, project, {
+      ...selection({}, thread), workingDir: project.path, workspace: thread.workspace || 'project',
+      baseBranch: thread.baseBranch || null, branch: thread.branch || null, pinned: false,
+    }, name);
     if (body.name) await this.engine.call('thread/name/set', { threadId: created.id, name });
     return { thread: created };
   }

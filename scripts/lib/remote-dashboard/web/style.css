@@ -739,3 +739,195 @@ section {
     opacity: .25;
   }
 }
+
+/* Session navigation shares the compact layout of the coding workspace. */
+:root {
+  --bg: #101113;
+  --bg2: #151619;
+  --bg3: #1d1f23;
+  --bg4: #282b31;
+  --surface: #191b1f;
+  --surface-hover: #24262c;
+  --line: #292c32;
+  --border-light: #363a43;
+  --text: #e4e5e8;
+  --muted: #a0a4ae;
+  --subtle: #858c9a;
+  --accent: #7b9cf5;
+  --accent-glow: #7b9cf515;
+}
+:root[data-theme='light'] {
+  --bg: #fafafa;
+  --bg2: #f2f3f5;
+  --bg3: #e7e9ed;
+  --bg4: #dde1e7;
+  --surface: #fff;
+  --surface-hover: #e6e8ed;
+  --line: #daddE3;
+  --border-light: #c6cbd4;
+  --text: #20242b;
+  --muted: #575f6c;
+  --subtle: #687180;
+  --accent: #4268cf;
+  --accent-glow: #4268cf12;
+}
+.sidebar {
+  gap: 12px;
+  padding: 18px 14px 14px;
+}
+#new-thread {
+  background: var(--surface-hover);
+  color: var(--text);
+  border-color: var(--border-light);
+  box-shadow: none;
+  font-weight: 500;
+}
+.thread-group + .thread-group {
+  margin-top: 18px;
+}
+.thread-group-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 5px 9px 7px;
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.thread-group-heading > span {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--subtle);
+}
+.thread-button {
+  padding: 10px;
+  margin-bottom: 2px;
+}
+.thread-button.selected {
+  background: var(--bg4);
+  border-color: transparent;
+}
+.thread-button.selected::before {
+  display: none;
+}
+.thread-button .name {
+  font-weight: 450;
+}
+.thread-button .meta {
+  margin-top: 5px;
+}
+.thread-running {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--green);
+}
+.external-sessions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  text-align: left;
+  background: transparent;
+}
+.external-sessions > span {
+  color: var(--muted);
+  font-size: 10px;
+}
+.topbar {
+  min-height: 66px;
+  background: var(--bg);
+}
+.empty-state p {
+  max-width: 370px;
+}
+.composer textarea, .composer-toolbar {
+  background: var(--surface);
+}
+.working-directory {
+  overflow-wrap: anywhere;
+}
+#workspace-status:empty {
+  display: none;
+}
+#workspace-status {
+  margin: -5px 0 16px;
+}
+#t3-history-dialog {
+  width: min(1160px, calc(100% - 36px));
+  height: min(800px, 90dvh);
+  padding: 24px;
+}
+#t3-history-dialog .dialog-heading {
+  margin-bottom: 20px;
+}
+#t3-history-dialog .dialog-heading p {
+  margin-top: 6px;
+}
+.history-layout {
+  display: grid;
+  grid-template-columns: minmax(180px, 245px) minmax(0, 1fr);
+  min-height: calc(100% - 90px);
+}
+.history-sidebar {
+  padding-right: 20px;
+  border-right: 1px solid var(--line);
+}
+.history-sidebar .thread-button[aria-current='page'] {
+  background: var(--bg4);
+}
+.history-project {
+  display: block;
+  color: var(--muted);
+  margin-top: 6px;
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.history-content {
+  padding-left: 28px;
+}
+#t3-history-thread-title {
+  margin: 0 0 6px;
+  font-size: 15px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+#t3-history-project {
+  overflow-wrap: anywhere;
+  margin-bottom: 26px;
+}
+#t3-history-status {
+  margin: 0 0 16px;
+  color: var(--orange);
+}
+#t3-history-more, #t3-history-older {
+  margin: 14px 0;
+  font-size: 11px;
+}
+.history-message {
+  padding-bottom: 22px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+}
+.history-message.user {
+  background: var(--bg3);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 16px;
+}
+.history-message-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.85;
+}
+.history-message time {
+  font-size: 10px;
+}

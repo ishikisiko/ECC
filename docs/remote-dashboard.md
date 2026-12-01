@@ -1,11 +1,11 @@
 # ECC 远程工作台部署
 
-远程工作台为会话和 ECC 原版网页工具提供同一个登录入口。启用 T3 Code 工作区后，浏览器使用 T3 Code 0.1.12 的项目选择、会话启动、分支与工作树选择、搜索、置顶、归档和设置。会话通过同源 WebSocket 更新。
+远程工作台为会话和 ECC 原版网页工具提供同一个登录入口。ECC 直接连接本机 Codex，支持从项目目录或 Git 工作树启动会话，按项目搜索、置顶和归档。会话通过同源 SSE 更新。
 
 | 页面 | 可用操作 |
 | --- | --- |
-| `/`、`/sessions` | 配置 T3 Code 后进入原生会话工作区，侧栏提供 ECC 工具入口 |
-| `/classic-sessions` | 原有 ECC Codex 会话、消息队列、审批、附件、历史和归档 |
+| `/`、`/sessions` | ECC 会话、消息队列、审批、附件、历史和归档。独立 T3Code 在线时，侧栏可查看其会话 |
+| `/classic-sessions` | 既有 ECC 会话链接，打开同一个会话页面 |
 | `/catalog` | 原版能力目录，查看代理、技能、命令、规则、MCP、钩子和活动 |
 | `/control` | 原版 Control Pane，查看会话、工作树、任务看板、知识图谱、平面视图和 3D 协作空间 |
 | `/review` | 原版 Plan Canvas 和 UI Canvas，打开项目文稿、批注、反馈、确认修改和导出 |
@@ -93,30 +93,22 @@ node scripts/remote-dashboard.js "$HOME/.config/ecc-remote/config.json"
 
 服务监听 `127.0.0.1`。从配置的公网域名访问时，HTTP `Host` 和浏览器 `Origin` 应与 `publicOrigin` 对应。若只在本机使用，省略 `publicOrigin`，然后从 `http://127.0.0.1:3456` 登录。
 
-## 启用 T3 Code 会话工作区
+## 查看独立 T3Code 的会话
 
-准备与服务器平台匹配的 T3 Code v0.1.12 运行时。将其可执行文件、`node_modules`、`lib` 和 `resource-monitor` 放在工作台使用的独立版本目录中。使用 Node.js 26.13.1、pnpm 12.14.0 和仓库内的补丁构建 `client/`，与该目录中的 `t3` 可执行文件相邻。构建产物包含 T3 Code 的 MIT 许可证。 [T3 Code v0.1.12](https://github.com/pingdotgg/t3code/releases/tag/v0.1.12)
-
-```bash
-runtime_dir="$HOME/.local/share/ecc-t3-runtime/0.1.12"
-bash scripts/lib/remote-dashboard/t3-client/build.sh --output-dir "$runtime_dir/client"
-"$runtime_dir/t3" --version
-```
-
-在远程工作台的配置文件中加入 `t3`，使用上一步生成的运行时目录和一个空闲的本机端口。
+同一 Linux 用户下有通过 `t3code.service` 管理的 T3Code 0.1.12 时，可以在 ECC 配置中加上 `t3History`。`baseDir` 是独立 T3Code 的数据根目录，`port` 是其现有监听端口，默认 `3773`。只使用 ECC 会话时，可以省略这段配置。
 
 ```json
 {
-  "t3": {
-    "binary": "/home/alice/.local/share/ecc-t3-runtime/0.1.12/t3",
-    "port": 3457
+  "t3History": {
+    "baseDir": "/home/alice/.t3",
+    "port": 3773
   }
 }
 ```
 
-首次启动时，工作台把 `projects` 注册到 T3 Code。后续可以在工作区内添加项目或调整设置。T3 Code 的会话、工作树和设置位于 `stateDir/t3-code`，纳入工作台状态备份。已有 ECC 会话及旧的会话链接仍可在「历史会话」进入。省略 `t3` 配置时，`/sessions` 继续打开原有会话页面。
+独立 T3Code 在线时，登录 ECC 后可从侧栏的「T3Code 会话」查看会话列表和消息。入口随 T3Code 服务状态显示或收起。ECC 对该会话库只读，会话列表和历史按页读取。继续执行或调整 T3Code 会话要在 T3Code 里操作。
 
-外部设备统一使用 ECC 登录。工作台在本机启动 T3 Code，向它转发通过 ECC 鉴权的请求。T3 Code 的内部凭据由工作台持有。网站已移除 T3 Code 更新和配对入口、会话 fork 入口及 Issues 页面。Git 分支、工作树与 Pull Requests 保留在会话的项目操作中。
+从以前内置 T3Code 的 ECC 升级时，可移除旧 `t3` 设置。原有 ECC 会话继续使用 `stateDir/remote.sqlite` 和 `codexHome`。曾由内置实例创建的资料在 `stateDir/t3-code`，留作原实例的恢复数据。新建隔离工作树位于 `stateDir/worktrees`，对应的 Git 分支与工作树由原项目登记。备份 ECC 会话时应包含这些工作树。
 
 ## 使用 systemd 保持运行
 
@@ -161,7 +153,7 @@ ingress:
 
 隧道的 UUID 和 credentials-file 按原有配置保存。命名隧道的 ingress 以最后一条 catch-all 结束。 [Cloudflare 配置文件](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/local-management/configuration-file/)
 
-原有 ECC 页面使用 SSE，T3 Code 会话、终端和部分预览使用 WebSocket。保留 WebSocket 升级和流式响应，工作台域名跳过代理缓存。Cloudflare Quick Tunnel 缺少 SSE 支持，部署使用命名隧道。 [Cloudflare Quick Tunnel 限制](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/#limitations)
+ECC 页面使用流式响应传输会话和工具更新，工作台域名跳过代理缓存。Cloudflare Quick Tunnel 缺少 SSE 支持，部署使用命名隧道。 [Cloudflare Quick Tunnel 限制](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/#limitations)
 
 可在域名前再加一层 Cloudflare Access，限定允许登录的邮箱或身份提供者。Access 应覆盖整个域名；启用 Tunnel 的 Protect with Access 或在回源前验证 Access JWT，保证该规则覆盖页面和 API。Dashboard 自己的访问密钥仍按配置保留。 [Cloudflare Access 部署说明](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/)
 
@@ -169,7 +161,7 @@ ingress:
 
 使用实际公网域名登录后检查完整操作。
 
-启用 T3 Code 时，从主入口检查新会话选择项目和模型、工作树与基准分支、实时输出、搜索、重命名和归档。刷新后确认同一条会话可继续。可从侧栏打开「历史会话」并按下列步骤验收原有 ECC 功能。
+从主入口检查新会话选择项目和模型、工作树与基准分支、实时输出、搜索、置顶、重命名和归档。刷新后确认同一条会话可继续。配置 `t3History` 时，分别在独立 T3Code 运行和停止的情况下检查侧栏入口与历史，并在两种情况下新建 ECC 会话。
 
 1. 选择项目，新建会话，发出请求并观察实时输出。
 2. 任务运行时发送追问，检查立即追加与排队操作，再取消一条排队消息。
@@ -177,7 +169,7 @@ ingress:
 4. 停止正在执行的任务，在同一会话继续发送消息。
 5. 切换网络或关闭页面后重新打开，核对历史、当前任务和排队消息。
 6. 上传附件，检查会话能读取附件，登录后的浏览器能查看或下载对应文件。
-7. 检查更名、分支会话、归档、恢复、项目切换、技能选择、目标和代码变更。
+7. 检查更名、置顶、归档、恢复、项目切换、技能选择、目标和代码变更。
 8. 打开 Control Pane，核对原生会话和工作项，执行知识召回并打开两种协作视图。
 9. 通过评审打开计划或 HTML，将一条批注发回并确认评审状态。
 10. 检查记忆搜索、原文阅读与交接记录的作用域。在终端页启动原版 ECC2 并检查键盘操作。

@@ -206,7 +206,7 @@ export function renderItem(item, turn, onFork) {
     message.dataset.itemId = item.id;
     const label = el('div', 'message-label');
     label.append(el('span', '', item.type === 'userMessage' ? '你' : 'Codex'));
-    if (item.type === 'agentMessage' && turn.status !== 'inProgress') label.append(action('从这里分支', () => onFork(turn.id)));
+    if (onFork && item.type === 'agentMessage' && turn.status !== 'inProgress') label.append(action('从这里分支', () => onFork(turn.id)));
     const body = el('div', 'message-content');
     if (item.type === 'userMessage') userContent(item, body);
     else body.append(richText(item.text || item.content?.map(part => part.text || '').join('\n') || ''));

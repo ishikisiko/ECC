@@ -1,5 +1,6 @@
 import { action, el, printable, renderTimeline } from './render.js';
 import { renderApprovals } from './approvals.js';
+import { setupT3History } from './t3-history.js';
 
 const $ = id => document.getElementById(id);
 const conversationPath = location.pathname === '/classic-sessions' ? '/classic-sessions' : '/sessions';
@@ -27,6 +28,7 @@ const effortLabels = { none: '无', minimal: '最低', low: '低', medium: '中'
 const draftKey = id => `ecc-draft-${id}`;
 const draftMetaKey = id => `ecc-draft-request-${id}`;
 let textDialogResolve;
+let branchGeneration = 0;
 
 function notice(message = '') {
   $('notice').textContent = message;
@@ -104,29 +106,49 @@ function dateLabel(value) {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' });
 }
 
+function workspaceLabel(thread) {
+  return thread.baseBranch ? `工作树（起点 ${thread.baseBranch}）` : '独立工作树';
+}
+
 function renderThreads() {
   const projectId = $('project-filter').value;
   const query = $('thread-search').value.trim().toLocaleLowerCase();
   const archived = $('show-archived').checked;
-  const threads = state.threads.filter(
-    thread => Boolean(thread.archived) === archived && (!projectId || thread.projectId === projectId) && `${thread.name || ''} ${thread.preview || ''}`.toLocaleLowerCase().includes(query)
-  );
+  const threads = state.threads.filter(thread =>
+    Boolean(thread.archived) === archived && (!projectId || thread.projectId === projectId) &&
+    `${thread.name || ''} ${thread.preview || ''} ${projectName(thread.projectId)}`.toLocaleLowerCase().includes(query)
+  ).sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || Number(b.updatedAt || b.createdAt) - Number(a.updatedAt || a.createdAt));
   const fragment = document.createDocumentFragment();
+  const groups = new Map();
   for (const thread of threads) {
-    const button = action(
-      '',
-      run(() => selectThread(thread.id)),
-      `thread-button${thread.id === state.selected ? ' selected' : ''}`
-    );
-    button.dataset.threadId = thread.id;
-    button.setAttribute('aria-current', thread.id === state.selected ? 'page' : 'false');
-    button.append(el('span', 'name', thread.name || thread.preview || '未命名会话'));
-    const meta = el('span', 'meta');
-    meta.append(el('span', 'project-name', projectName(thread.projectId)), el('time', '', dateLabel(thread.updatedAt || thread.createdAt)));
-    button.append(meta);
-    fragment.append(button);
+    const key = thread.pinned ? 'pinned:' : thread.projectId;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(thread);
   }
-  if (!threads.length) fragment.append(el('p', 'no-results', query ? '没有找到匹配的会话。' : '这里还没有会话。'));
+  for (const [key, group] of groups) {
+    const section = el('section', 'thread-group');
+    const title = el('h2', 'thread-group-heading', key === 'pinned:' ? '置顶' : projectName(key));
+    title.append(el('span', '', String(group.length)));
+    section.append(title);
+    for (const thread of group) {
+      const button = action('', run(() => selectThread(thread.id)), `thread-button${thread.id === state.selected ? ' selected' : ''}`);
+      button.dataset.threadId = thread.id;
+      button.setAttribute('aria-current', thread.id === state.selected ? 'page' : 'false');
+      const name = el('span', 'name', thread.name || thread.preview || '未命名会话');
+      if (thread.active) {
+        const dot = el('span', 'thread-running');
+        dot.setAttribute('aria-label', '正在运行');
+        name.prepend(dot);
+      }
+      button.append(name);
+      const meta = el('span', 'meta');
+      meta.append(el('span', 'project-name', thread.workspace === 'worktree' ? workspaceLabel(thread) : projectName(thread.projectId)), el('time', '', dateLabel(thread.updatedAt || thread.createdAt)));
+      button.append(meta);
+      section.append(button);
+    }
+    fragment.append(section);
+  }
+  if (!threads.length) fragment.append(el('p', 'no-results', query ? '没有找到匹配的会话。' : archived ? '这里没有已归档的会话。' : '还没有会话，可以从上方新建。'));
   $('thread-list').replaceChildren(fragment);
   $('thread-count').textContent = threads.length;
 }
@@ -194,9 +216,12 @@ function applySnapshot(snapshot, full = true) {
     state.turns = mergeTurns(state.turns, (snapshot.liveTurns || []).filter(turn => !persisted.has(turn.id)));
   }
   if (full && Object.hasOwn(snapshot, 'nextCursor')) state.nextCursor = snapshot.nextCursor;
-  upsertThread(snapshot.thread);
+  upsertThread({ ...snapshot.thread, active: activeTurn(state.snapshot) });
   $('thread-title').textContent = snapshot.thread.name || snapshot.thread.preview || '未命名会话';
-  $('thread-project').textContent = projectName(snapshot.thread.projectId);
+  $('thread-project').textContent = [projectName(snapshot.thread.projectId), snapshot.thread.workspace === 'worktree' ? workspaceLabel(snapshot.thread) : '项目原目录'].join(' · ');
+  $('working-directory').textContent = [snapshot.thread.branch, snapshot.thread.workingDir].filter(Boolean).join(' · ');
+  $('pin').textContent = snapshot.thread.pinned ? '取消置顶' : '置顶会话';
+  $('pin').setAttribute('aria-pressed', String(Boolean(snapshot.thread.pinned)));
   $('archive').textContent = snapshot.thread.archived ? '恢复归档会话' : '归档会话';
   $('message').disabled = Boolean(snapshot.thread.archived);
   $('send').disabled = state.sending || Boolean(snapshot.thread.archived);
@@ -207,11 +232,7 @@ function applySnapshot(snapshot, full = true) {
     $('mode').value = snapshot.thread.mode || 'default';
     if (document.activeElement !== $('sandbox')) $('sandbox').value = snapshot.thread.sandbox || 'workspace-write';
   }
-  renderTimeline(
-    $('timeline'),
-    state.turns,
-    run(turnId => forkThread(turnId))
-  );
+  renderTimeline($('timeline'), state.turns);
   const busy = activeTurn(state.snapshot);
   $('working').hidden = !busy;
   $('interrupt').hidden = !busy;
@@ -446,13 +467,6 @@ function askText(title, prompt, value = '') {
   });
 }
 
-async function forkThread(turnId) {
-  const name = await askText('创建会话分支', '分支名称', `${state.snapshot?.thread?.name || '会话'}的分支`);
-  if (name === null) return;
-  const result = await api(threadPath('/fork'), { turnId, name: name || undefined });
-  upsertThread(result.thread);
-  await selectThread(result.thread.id);
-}
 
 function renderSkills() {
   const panel = $('skill-selection');
@@ -478,7 +492,7 @@ function renderSkills() {
 async function listFiles(path = '') {
   const projectId = state.snapshot?.thread?.projectId;
   if (!projectId) return;
-  const result = await api(`/api/remote/projects/${encodeURIComponent(projectId)}/files?path=${encodeURIComponent(path)}`);
+  const result = await api(`/api/remote/projects/${encodeURIComponent(projectId)}/files?path=${encodeURIComponent(path)}&thread=${encodeURIComponent(state.selected)}`);
   const browser = $('file-browser');
   browser.replaceChildren(el('p', 'file-path', result.path || '/'));
   if (path)
@@ -496,7 +510,7 @@ async function listFiles(path = '') {
         run(async () => {
           if (entry.kind === 'directory') await listFiles(entry.path);
           else {
-            const file = await api(`/api/remote/projects/${encodeURIComponent(projectId)}/file?path=${encodeURIComponent(entry.path)}`);
+            const file = await api(`/api/remote/projects/${encodeURIComponent(projectId)}/file?path=${encodeURIComponent(entry.path)}&thread=${encodeURIComponent(state.selected)}`);
             $('file-title').textContent = file.path;
             $('file-content').textContent = `${file.text || ''}${file.truncated ? '\n\n文件较大，当前展示部分内容。' : ''}`;
             $('file-dialog').showModal();
@@ -552,12 +566,48 @@ async function bootstrap() {
   if (id && state.threads.some(thread => thread.id === id) && id !== state.selected) await selectThread(id);
 }
 
+function showWorkspaceOptions() {
+  const worktree = $('new-workspace').value === 'worktree';
+  $('base-branch-field').hidden = !worktree;
+  $('new-base-branch').required = worktree;
+}
+
+async function loadBranches() {
+  const generation = ++branchGeneration;
+  const projectId = $('new-project').value;
+  const worktreeOption = $('new-workspace').querySelector('[value="worktree"]');
+  worktreeOption.disabled = true;
+  $('create-thread').disabled = $('new-workspace').value === 'worktree';
+  $('new-base-branch').replaceChildren();
+  $('workspace-status').textContent = '正在检查项目分支…';
+  try {
+    const result = await api(`/api/remote/projects/${encodeURIComponent(projectId)}/branches`);
+    if (generation !== branchGeneration) return;
+    worktreeOption.disabled = !result.available;
+    $('new-base-branch').replaceChildren(...(result.branches || []).map(branch => option(branch, branch)));
+    if (result.current) $('new-base-branch').value = result.current;
+    if (!result.available) $('new-workspace').value = 'project';
+    $('workspace-status').textContent = result.available ? '' : '此项目当前可使用项目原目录。';
+    showWorkspaceOptions();
+  } catch (error) {
+    if (generation !== branchGeneration) return;
+    $('new-workspace').value = 'project';
+    $('workspace-status').textContent = error.message;
+    showWorkspaceOptions();
+  } finally {
+    if (generation === branchGeneration) $('create-thread').disabled = false;
+  }
+}
+
 function setupEvents() {
   for (const id of ['new-thread', 'empty-new-thread'])
     $(id).addEventListener('click', () => {
       if ($('project-filter').value) $('new-project').value = $('project-filter').value;
       $('new-dialog').showModal();
+      loadBranches();
     });
+  $('new-project').addEventListener('change', loadBranches);
+  $('new-workspace').addEventListener('change', showWorkspaceOptions);
   $('cancel-new').addEventListener('click', () => $('new-dialog').close());
   $('new-form').addEventListener(
     'submit',
@@ -571,7 +621,9 @@ function setupEvents() {
           model: $('new-model').value || undefined,
           effort: $('new-effort').value || undefined,
           sandbox: $('new-sandbox').value,
-          mode: $('new-mode').value
+          mode: $('new-mode').value,
+          workspace: $('new-workspace').value,
+          baseBranch: $('new-workspace').value === 'worktree' ? $('new-base-branch').value : undefined
         });
         upsertThread(result.thread);
         $('new-dialog').close();
@@ -590,6 +642,7 @@ function setupEvents() {
   $('pane-backdrop').addEventListener('click', () => { showSidebar(false); showInspector(false); });
   $('theme-toggle').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'));
   window.addEventListener('keydown', event => {
+    if (document.querySelector('dialog[open]')) return;
     if (event.key === 'Escape') { showSidebar(false); showInspector(false); return; }
     const panel = matchMedia('(max-width: 760px)').matches && $('workspace').classList.contains('show-sidebar')
       ? $('sidebar') : matchMedia('(max-width: 1150px)').matches && !$('inspector').hidden ? $('inspector') : null;
@@ -666,7 +719,9 @@ function setupEvents() {
       $('skill-selection').hidden = !$('skill-selection').hidden;
       if ($('skill-selection').hidden) return;
       const projectId = state.snapshot.thread.projectId;
-      const result = await api(`/api/remote/projects/${encodeURIComponent(projectId)}/skills`);
+      const threadId = state.selected;
+      const result = await api(`/api/remote/projects/${encodeURIComponent(projectId)}/skills?thread=${encodeURIComponent(threadId)}`);
+      if (state.selected !== threadId) return;
       state.skills = result.skills || [];
       renderSkills();
     })
@@ -679,7 +734,7 @@ function setupEvents() {
       const previousHeight = scroll.scrollHeight;
       state.turns = mergeTurns(result.turns || [], state.turns);
       state.nextCursor = result.nextCursor;
-      renderTimeline($('timeline'), state.turns, run(forkThread));
+      renderTimeline($('timeline'), state.turns);
       $('older-history').hidden = !state.nextCursor;
       scroll.scrollTop += scroll.scrollHeight - previousHeight;
     })
@@ -693,10 +748,10 @@ function setupEvents() {
       await refreshCurrent();
     })
   );
-  $('fork').addEventListener(
-    'click',
-    run(() => forkThread())
-  );
+  $('pin').addEventListener('click', run(async () => {
+    const result = await api(threadPath('/pin'), { pinned: !state.snapshot?.thread?.pinned });
+    if (result.thread) applySnapshot({ ...state.snapshot, thread: result.thread });
+  }));
   $('archive').addEventListener(
     'click',
     run(async () => {
@@ -780,12 +835,13 @@ function setupEvents() {
     'hashchange',
     run(() => {
       const id = decodeURIComponent(location.hash.slice(1));
-      if (id) return selectThread(id);
+      if (id && !id.startsWith('t3-history')) return selectThread(id);
     })
   );
 }
 
 setupEvents();
+setupT3History();
 try { setTheme(localStorage.getItem('ecc-theme') === 'light' ? 'light' : 'dark'); } catch { setTheme('dark'); }
 bootstrap().catch(error => {
   connection('offline');

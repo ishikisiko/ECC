@@ -11,25 +11,21 @@ const navigation = [
 
 const pages = new Set(['/classic-sessions', ...navigation.map(([, href]) => href)]);
 const deepLink = /^\/(?:control\/(?:control-plane|proximity)|review\/canvas\/[a-f0-9]{12})$/;
-const nativePages = /^\/(?:new|settings(?:\/[a-z-]+)?|usage|workflows|pull-requests|welcome|connect|connect-agent|approve-agent|guest|(?:draft|projects)\/[\w.-]+|(?:[\w.-]+|threads\/[\w.-]+)\/[\w.-]+|linked\/[\w.-]+\/[\w.-]+\/[\w.-]+)$/;
 
-function workbenchDestination(requested, fallback = '/sessions', native = false) {
+function workbenchDestination(requested, fallback = '/sessions') {
   if (typeof requested !== 'string' || requested.length > 2048 ||
       !requested.startsWith('/') || requested.startsWith('//') || /[\\\t\r\n]/u.test(requested)) return fallback;
   const url = new URL(requested, 'https://ecc.invalid');
   const pathname = url.pathname.replace(/\/$/, '') || '/';
-  if (pathname === '/') return native ? '/' : '/catalog';
-  if (pages.has(pathname) || deepLink.test(pathname)) return pathname;
-  return native && nativePages.test(pathname) ? pathname + url.search : fallback;
+  return pathname === '/' || pages.has(pathname) || deepLink.test(pathname) ? pathname : fallback;
 }
 
 function workbenchLoginPath(destination) {
   return destination === '/sessions' ? '/login' : '/login?next=' + encodeURIComponent(destination);
 }
 
-function renderWorkbenchNav(active, native = false) {
-  const entries = native ? [...navigation, ['classic', '/classic-sessions', '历史会话']] : navigation;
-  const links = entries.map(([id, href, name]) =>
+function renderWorkbenchNav(active) {
+  const links = navigation.map(([id, href, name]) =>
     '<a href="' + href + '"' + (id === active ? ' aria-current="page"' : '') + '>' + name + '</a>'
   ).join('');
   return '<link rel="stylesheet" href="/workbench/navigation.css">' +
