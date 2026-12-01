@@ -1,53 +1,38 @@
 :root {
-  --bg: #080a0e;
-  --bg2: #0d0f14;
-  --bg3: #13161e;
-  --bg4: #191d2a;
-  --surface: #101218;
-  --surface-hover: #171a24;
-  --line: #1d2130;
-  --border-light: #272c3e;
-  --text: #dfe2e9;
-  --muted: #8d94a7;
-  --subtle: #616b82;
-  --accent: #6885e8;
-  --accent-glow: rgba(104, 133, 232, .15);
-  --green: #4acb8a;
-  --orange: #eca85a;
-  --danger: #ef8a8a;
-  --pink: #e26a9e;
+  --bg: var(--ecc-bg);
+  --bg2: var(--ecc-panel);
+  --bg3: var(--ecc-surface);
+  --bg4: var(--ecc-raised);
+  --surface: var(--ecc-surface);
+  --surface-hover: var(--ecc-hover);
+  --line: var(--ecc-border);
+  --border-light: var(--ecc-border-strong);
+  --text: var(--ecc-text);
+  --muted: var(--ecc-muted);
+  --subtle: var(--ecc-subtle);
+  --accent: var(--ecc-accent);
+  --accent-glow: color-mix(in srgb, var(--ecc-accent) 15%, transparent);
+  --green: var(--ecc-success);
+  --orange: var(--ecc-warning);
+  --danger: var(--ecc-danger);
+  --pink: #d58eb2;
   --shadow: 0 12px 42px #0006;
-  color-scheme: dark;
-  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Noto Sans SC', 'Segoe UI', sans-serif;
+  font-family: var(--ecc-font);
   color: var(--text);
   background: var(--bg);
   font-size: 14px;
 }
 :root[data-theme='light'] {
-  --bg: #f4f5f7;
-  --bg2: #fff;
-  --bg3: #eaecef;
-  --bg4: #dfe2e6;
-  --surface: #fff;
-  --surface-hover: #f4f5f7;
-  --line: #cdd1d9;
-  --border-light: #dde1e8;
-  --text: #181b23;
-  --muted: #585e6e;
-  --subtle: #727b8f;
-  --accent: #4560d0;
-  --accent-glow: rgba(69, 96, 208, .09);
-  --green: #168541;
-  --orange: #a9610d;
-  --danger: #bb3544;
+  --pink: #a14777;
   --shadow: 0 12px 42px #18244216;
-  color-scheme: light;
 }
 * {
   box-sizing: border-box;
 }
 body {
   margin: 0;
+  background: var(--bg);
+  color: var(--text);
   -webkit-font-smoothing: antialiased;
 }
 button, input, select, textarea {
@@ -64,7 +49,7 @@ button {
   background: var(--bg3);
   color: inherit;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--ecc-radius);
   padding: 8px 11px;
   transition: background .15s, border-color .15s;
 }
@@ -78,7 +63,7 @@ button:disabled {
 }
 button.primary {
   background: var(--accent);
-  color: white;
+  color: var(--ecc-on-accent);
   border-color: var(--accent);
   font-weight: 600;
   box-shadow: 0 2px 8px var(--accent-glow);
@@ -100,7 +85,7 @@ input, select, textarea {
   background: var(--bg2);
   color: inherit;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--ecc-radius);
   padding: 9px 10px;
   min-width: 0;
 }
@@ -136,7 +121,7 @@ h3 {
   margin-bottom: 14px;
 }
 pre, code {
-  font-family: 'SF Mono', 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
+  font-family: var(--ecc-mono);
 }
 pre {
   white-space: pre-wrap;
@@ -740,37 +725,6 @@ section {
   }
 }
 
-/* Session navigation shares the compact layout of the coding workspace. */
-:root {
-  --bg: #101113;
-  --bg2: #151619;
-  --bg3: #1d1f23;
-  --bg4: #282b31;
-  --surface: #191b1f;
-  --surface-hover: #24262c;
-  --line: #292c32;
-  --border-light: #363a43;
-  --text: #e4e5e8;
-  --muted: #a0a4ae;
-  --subtle: #858c9a;
-  --accent: #7b9cf5;
-  --accent-glow: #7b9cf515;
-}
-:root[data-theme='light'] {
-  --bg: #fafafa;
-  --bg2: #f2f3f5;
-  --bg3: #e7e9ed;
-  --bg4: #dde1e7;
-  --surface: #fff;
-  --surface-hover: #e6e8ed;
-  --line: #daddE3;
-  --border-light: #c6cbd4;
-  --text: #20242b;
-  --muted: #575f6c;
-  --subtle: #687180;
-  --accent: #4268cf;
-  --accent-glow: #4268cf12;
-}
 .sidebar {
   gap: 12px;
   padding: 18px 14px 14px;
@@ -826,19 +780,6 @@ section {
   border-radius: 50%;
   background: var(--green);
 }
-.external-sessions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 12px;
-  text-align: left;
-  background: transparent;
-}
-.external-sessions > span {
-  color: var(--muted);
-  font-size: 10px;
-}
 .topbar {
   min-height: 66px;
   background: var(--bg);
@@ -857,77 +798,4 @@ section {
 }
 #workspace-status {
   margin: -5px 0 16px;
-}
-#t3-history-dialog {
-  width: min(1160px, calc(100% - 36px));
-  height: min(800px, 90dvh);
-  padding: 24px;
-}
-#t3-history-dialog .dialog-heading {
-  margin-bottom: 20px;
-}
-#t3-history-dialog .dialog-heading p {
-  margin-top: 6px;
-}
-.history-layout {
-  display: grid;
-  grid-template-columns: minmax(180px, 245px) minmax(0, 1fr);
-  min-height: calc(100% - 90px);
-}
-.history-sidebar {
-  padding-right: 20px;
-  border-right: 1px solid var(--line);
-}
-.history-sidebar .thread-button[aria-current='page'] {
-  background: var(--bg4);
-}
-.history-project {
-  display: block;
-  color: var(--muted);
-  margin-top: 6px;
-  font-size: 10px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.history-content {
-  padding-left: 28px;
-}
-#t3-history-thread-title {
-  margin: 0 0 6px;
-  font-size: 15px;
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
-#t3-history-project {
-  overflow-wrap: anywhere;
-  margin-bottom: 26px;
-}
-#t3-history-status {
-  margin: 0 0 16px;
-  color: var(--orange);
-}
-#t3-history-more, #t3-history-older {
-  margin: 14px 0;
-  font-size: 11px;
-}
-.history-message {
-  padding-bottom: 22px;
-  margin-bottom: 22px;
-  border-bottom: 1px solid var(--line);
-}
-.history-message.user {
-  background: var(--bg3);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 16px;
-}
-.history-message-text {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-size: 13px;
-  line-height: 1.85;
-}
-.history-message time {
-  font-size: 10px;
 }

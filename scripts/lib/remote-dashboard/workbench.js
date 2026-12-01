@@ -29,9 +29,11 @@ function renderWorkbenchNav(active) {
     '<a href="' + href + '"' + (id === active ? ' aria-current="page"' : '') + '>' + name + '</a>'
   ).join('');
   return '<link rel="stylesheet" href="/workbench/navigation.css">' +
-    '<header class="ecc-workbench-nav"><a class="ecc-workbench-brand" href="/sessions" aria-label="ECC 工作台">' +
+    '<script src="/workbench/appearance.js"></script>' +
+    '<header class="ecc-workbench-nav" data-ecc-page="' + active + '"><a class="ecc-workbench-brand" href="/sessions" aria-label="ECC 工作台">' +
     '<img src="/workbench/ecc-icon.svg" alt="" width="23" height="23"><span>ECC</span></a>' +
-    '<nav aria-label="ECC 工作台">' + links + '</nav></header>';
+    '<nav aria-label="ECC 工作台">' + links + '</nav>' +
+    '<button type="button" class="ecc-theme-toggle" data-ecc-theme-toggle aria-label="切换为浅色主题" aria-pressed="false">浅色</button></header>';
 }
 
 module.exports = { renderWorkbenchNav, workbenchDestination, workbenchLoginPath };

@@ -37,16 +37,8 @@ function readConfig(config) {
     projects.set(id, { id, name, path: canonical });
   }
   for (const dir of [stateDir, codexHome]) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  let t3History = null;
-  if (config.t3History != null) {
-    const t3Port = config.t3History.port ?? 3773;
-    if (!Number.isInteger(t3Port) || t3Port < 1 || t3Port > 65535 || t3Port === port) {
-      throw new Error('t3History.port 必须是独立 T3Code 服务的本机端口。');
-    }
-    t3History = { baseDir: absolute(config.t3History.baseDir, 't3History.baseDir'), port: t3Port };
-  }
   return {
-    port, publicOrigin, stateDir, codexHome, key, projects, t3History,
+    port, publicOrigin, stateDir, codexHome, key, projects,
     codexCommand: config.codexCommand || 'codex',
     control: config.control,
     memoryHome: config.memoryHome ? absolute(config.memoryHome, 'memoryHome') : null,

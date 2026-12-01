@@ -55,24 +55,14 @@ function remoteSession(row, projects) {
 }
 
 function renderBridge(html, csrf, renderNav, childPath) {
+  const colors = {
+    '#1f2630': '--ecc-border', '#c9d1d9': '--ecc-text',
+    '#ff7b72': '--ecc-danger', '#e3b341': '--ecc-warning',
+    '#2ea043': '--ecc-success', '#3fb950': '--ecc-success',
+  };
   const dictionary = JSON.stringify(translated).replaceAll('<', '\u003c');
   const token = JSON.stringify(csrf).replaceAll('<', '\u003c');
-  const script = `<style>
-    .shell > header { top: var(--ecc-workbench-nav-height, 52px); }
-    .ecc-control-views { display: flex; flex-wrap: wrap; gap: 6px; padding: 9px 18px;
-      border-bottom: 1px solid #242b3a; background: #10141d; }
-    .ecc-control-views a { color: #bacbfa; padding: 6px 9px; border-radius: 6px; text-decoration: none; }
-    .ecc-control-views a[aria-current] { color: #eef2ff; background: #263354; }
-    .ecc-control-views a:hover { background: #1d2740; }
-    @media(min-width:701px) {
-      #wrap { height: calc(100dvh - 49px - var(--ecc-workbench-nav-height, 52px) - 46px); }
-    }
-    @media(max-width:700px) {
-      #wrap { grid-template-columns: 1fr; height: auto; }
-      #stage { height: 55vh; min-height: 300px; }
-      #side { border-left: 0; border-top: 1px solid #1f2630; }
-    }
-  </style><script>
+  const script = `<script>
 (() => {
   const original = window.fetch.bind(window);
   window.fetch = (input, options = {}) => {
@@ -119,6 +109,15 @@ function renderBridge(html, csrf, renderNav, childPath) {
       }
     }).observe(document.body, { subtree: true, childList: true });
   });
+  const chartPalette = new Map();
+  window.eccControlColor = (name, fallback) => chartPalette.get(name) || fallback;
+  window.addEventListener('ecc-theme-change', () => {
+    const theme = getComputedStyle(document.documentElement);
+    for (const name of ${JSON.stringify([...new Set(Object.values(colors))])}) {
+      chartPalette.set(name, theme.getPropertyValue(name).trim());
+    }
+    window.dispatchEvent(new Event('resize'));
+  });
 })();
 </script>`;
   const navigation = renderNav ? renderNav('control') : '';
@@ -127,9 +126,13 @@ function renderBridge(html, csrf, renderNav, childPath) {
     '<a href="/control' + (route === '/' ? '' : route) + '"' +
     (childPath === route ? ' aria-current="page"' : '') + '>' + label + '</a>'
   ).join('') + '</nav>';
-  return html.replace('<html lang="en">', '<html lang="zh-CN">')
+  const themed = html.replace(/((?:ctx\.(?:strokeStyle|fillStyle) = |return ))'(#[a-f0-9]{6})';/g, (match, statement, color) =>
+    colors[color] ? statement + 'window.eccControlColor(' + JSON.stringify(colors[color]) + ', ' + JSON.stringify(color) + ');' : match
+  );
+  return themed.replace('<html lang="en">', '<html lang="zh-CN">')
     .replace('<head>', '<head>' + script)
-    .replace('<body>', '<body>' + navigation + tabs)
+    .replace('</head>', '<link rel="stylesheet" href="/workbench/control-style.css"></head>')
+    .replace('<body>', '<body class="ecc-control' + (childPath === '/' ? '' : ' ecc-control-viz') + '">' + navigation + tabs)
     .replaceAll('src="/assets/', 'src="/control/assets/')
     .replace(/<title>([^<]*)<\/title>/, (_match, title) => '<title>' + (translated[title] || title) + '</title>');
 }

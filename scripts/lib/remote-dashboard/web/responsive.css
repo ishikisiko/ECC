@@ -606,34 +606,3 @@ dialog::backdrop {
     transition: none !important;
   }
 }
-
-@media (max-width: 760px) {
-  #t3-history-dialog {
-    padding: 18px;
-    width: calc(100% - 20px);
-    height: 94dvh;
-    max-height: 94dvh;
-  }
-  .history-layout {
-    display: block;
-  }
-  .history-sidebar {
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-    padding: 0 0 16px;
-    max-height: 34dvh;
-    overflow-y: auto;
-    margin-bottom: 20px;
-  }
-  .history-content {
-    padding-left: 0;
-  }
-  .history-message .message-label {
-    align-items: flex-start;
-    flex-wrap: wrap;
-    gap: 5px;
-  }
-  .external-sessions {
-    min-height: 40px;
-  }
-}

@@ -183,6 +183,7 @@ const LANG_KEYS = Object.keys(LANG);
 
 function renderHTML(data, { remoteCatalog = false } = {}) {
   const title = remoteCatalog ? 'ECC 技能目录' : 'ECC Capabilities';
+  const heading = remoteCatalog ? '技能目录' : title;
   const defaultLanguage = remoteCatalog ? 'zh' : 'en';
   const defaultTab = remoteCatalog ? 'skills' : 'agents';
   // data passed from Node.js - use for static template values
@@ -431,12 +432,13 @@ function renderHTML(data, { remoteCatalog = false } = {}) {
     .search{width:120px}
   }
 </style>
+${remoteCatalog ? '<link rel="stylesheet" href="/workbench/catalog-style.css">' : ''}
 </head>
 <body>
 <div class="header">
   <div class="brand" id="brand-link">
-    <div class="logo">E</div>
-    <h1><span id="t-title">${title}</span> <span class="ver">v2.0.0-rc.1</span></h1>
+    ${remoteCatalog ? '' : '<div class="logo">E</div>'}
+    <h1><span id="t-title">${heading}</span>${remoteCatalog ? '' : ' <span class="ver">v2.0.0-rc.1</span>'}</h1>
   </div>
   <div class="header-center"></div>
   <div class="header-right">
@@ -450,7 +452,7 @@ function renderHTML(data, { remoteCatalog = false } = {}) {
       <button class="lang-btn" onclick="toggleLang()"> <span id="lang-label">EN</span></button>
       <div class="lang-drop" id="lang-drop"></div>
     </div>
-    <button class="icon-btn" onclick="toggleTheme()" title="Toggle theme"></button>
+    ${remoteCatalog ? '' : '<button class="icon-btn" onclick="toggleTheme()" title="Toggle theme"></button>'}
   </div>
 </div>
 
@@ -538,7 +540,7 @@ function setLang(l) {
 }
 function toggleLang() { document.getElementById('lang-drop').classList.toggle('show'); }
 function applyLang() {
-  document.getElementById('t-title').textContent = ${remoteCatalog ? JSON.stringify(title) : "t('title')"};
+  document.getElementById('t-title').textContent = ${remoteCatalog ? JSON.stringify(heading) : "t('title')"};
   document.getElementById('t-contribution').textContent = t('contribution');
   document.getElementById('search').placeholder = t('search');
   // Update label text only — counter spans are separate siblings

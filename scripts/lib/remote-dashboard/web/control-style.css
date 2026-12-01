@@ -1,0 +1,255 @@
+body.ecc-control {
+  --bg: var(--ecc-bg);
+  --panel: var(--ecc-surface);
+  --panel-2: var(--ecc-raised);
+  --ink: var(--ecc-text);
+  --muted: var(--ecc-muted);
+  --line: var(--ecc-border);
+  --accent: var(--ecc-accent);
+  --accent-2: var(--ecc-warning);
+  --danger: var(--ecc-danger);
+  --blue: var(--ecc-accent);
+  --shadow: transparent;
+  min-width: 0;
+  background: var(--ecc-bg);
+  color: var(--ecc-text);
+  font: 14px/1.5 var(--ecc-font);
+  -webkit-font-smoothing: antialiased;
+}
+
+.ecc-control > .ecc-workbench-nav {
+  position: relative;
+  top: auto;
+  z-index: 5;
+}
+
+.ecc-control .ecc-control-views {
+  display: flex;
+  gap: 6px;
+  padding: 10px var(--ecc-page-gutter);
+  overflow-x: auto;
+  background: var(--ecc-panel);
+  border-bottom: 1px solid var(--ecc-border);
+}
+
+.ecc-control .ecc-control-views a {
+  flex: none;
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: var(--ecc-muted);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.ecc-control .ecc-control-views a:hover,
+.ecc-control .ecc-control-views a[aria-current] {
+  background: var(--ecc-hover);
+  color: var(--ecc-text);
+}
+
+.ecc-control .shell {
+  min-height: calc(100dvh - var(--ecc-workbench-nav-height) - 51px);
+}
+
+.ecc-control .shell > header,
+.ecc-control-viz > header:not(.ecc-workbench-nav) {
+  position: static;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 72px;
+  padding: 16px var(--ecc-page-gutter);
+  background: var(--ecc-bg);
+  border-bottom: 1px solid var(--ecc-border);
+}
+
+.ecc-control .shell > header .brand {
+  min-width: 150px;
+}
+
+.ecc-control .shell > header .brand img {
+  display: none;
+}
+
+.ecc-control h1 {
+  color: var(--ecc-text);
+  font-size: var(--ecc-title-size);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.ecc-control .shell > main {
+  padding: 24px var(--ecc-page-gutter);
+  gap: 20px;
+}
+
+.ecc-control :is(button, input, select, textarea) {
+  font-family: var(--ecc-font);
+  font-size: 13px;
+  color: var(--ecc-text);
+  background: var(--ecc-raised);
+  border: 1px solid var(--ecc-border);
+  border-radius: 6px;
+}
+
+.ecc-control button {
+  padding: 8px 11px;
+}
+
+.ecc-control input[type="search"] {
+  padding: 9px 10px;
+  background: var(--ecc-surface);
+}
+
+.ecc-control button:hover {
+  background: var(--ecc-hover);
+  border-color: var(--ecc-border-strong);
+}
+
+.ecc-control button.primary {
+  background: var(--ecc-accent);
+  border-color: var(--ecc-accent);
+  color: var(--ecc-on-accent);
+  font-weight: 600;
+}
+
+.ecc-control :is(a, button, input, select):focus-visible {
+  outline: 2px solid var(--ecc-accent);
+  outline-offset: 3px;
+}
+
+.ecc-control :is(.metric, section, .ev, .adv) {
+  border-color: var(--ecc-border);
+  border-radius: var(--ecc-radius);
+  background: var(--ecc-surface);
+  box-shadow: none;
+}
+
+.ecc-control :is(.section-head, th) {
+  background: var(--ecc-panel);
+  border-color: var(--ecc-border);
+}
+
+.ecc-control :is(th, td, .result, .connector, .work-item, .action, .kanban, .kanban-lane) {
+  border-color: var(--ecc-border);
+}
+
+.ecc-control .kanban-lane,
+.ecc-control code {
+  background: var(--ecc-panel);
+  border-color: var(--ecc-border);
+}
+
+.ecc-control code {
+  color: var(--ecc-text);
+  font-family: var(--ecc-mono);
+}
+
+.ecc-control .pill {
+  background: var(--ecc-raised);
+  color: var(--ecc-muted);
+}
+
+.ecc-control .pill.good {
+  background: color-mix(in srgb, var(--ecc-success) 14%, transparent);
+  color: var(--ecc-success);
+}
+
+.ecc-control .pill.warn {
+  background: color-mix(in srgb, var(--ecc-warning) 14%, transparent);
+  color: var(--ecc-warning);
+}
+
+.ecc-control .pill.bad {
+  background: color-mix(in srgb, var(--ecc-danger) 14%, transparent);
+  color: var(--ecc-danger);
+}
+
+.ecc-control .pill.blue {
+  background: var(--ecc-accent-soft);
+  color: var(--ecc-accent);
+}
+
+.ecc-control #app {
+  background: var(--ecc-surface);
+  color: var(--ecc-danger);
+  font-family: var(--ecc-mono);
+}
+
+.ecc-control-viz > header > :is(nav, a) {
+  display: none;
+}
+
+.ecc-control-viz #wrap {
+  height: calc(100dvh - var(--ecc-workbench-nav-height) - 123px);
+}
+
+.ecc-control-viz #stage {
+  background: var(--ecc-bg);
+  border-color: var(--ecc-border);
+}
+
+.ecc-control-viz #side {
+  background: var(--ecc-panel);
+  border-color: var(--ecc-border);
+}
+
+.ecc-control-viz :is(.sub, .empty, .task, .adv .act, .agent-row .risk, #side h2) {
+  color: var(--ecc-muted);
+}
+
+.ecc-control-viz :is(.ev .msg, .lane .name, .task .id, .adv .who, .agent-row .who) {
+  color: var(--ecc-text);
+}
+
+.ecc-control-viz :is(#legend, #meta) {
+  background: var(--ecc-surface);
+  color: var(--ecc-muted);
+  border: 1px solid var(--ecc-border);
+}
+
+.ecc-control-viz :is(.ev.resolution, .adv.resolution) {
+  border-color: var(--ecc-danger);
+}
+
+.ecc-control-viz :is(.ev.traffic, .adv.advisory) {
+  border-color: var(--ecc-warning);
+}
+
+.ecc-control-viz :is(.ev.resolution .lv, .adv.resolution .lv) {
+  color: var(--ecc-danger);
+}
+
+.ecc-control-viz :is(.ev.traffic .lv, .adv.advisory .lv) {
+  color: var(--ecc-warning);
+}
+
+@media (max-width: 1040px) {
+  .ecc-control .shell > header {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+  }
+}
+
+@media (max-width: 700px) {
+  .ecc-control .shell > main {
+    padding-top: 18px;
+  }
+
+  .ecc-control-viz #wrap {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+
+  .ecc-control-viz #stage {
+    height: 50dvh;
+    min-height: 300px;
+    border-right: 0;
+  }
+
+  .ecc-control-viz #side {
+    border-left: 0;
+    border-top: 1px solid var(--ecc-border);
+  }
+}

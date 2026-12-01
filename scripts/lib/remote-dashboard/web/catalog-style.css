@@ -1,0 +1,248 @@
+:root,
+:root[data-theme='light'] {
+  --bg: var(--ecc-bg);
+  --bg2: var(--ecc-panel);
+  --bg3: var(--ecc-raised);
+  --bg4: var(--ecc-hover);
+  --surface: var(--ecc-surface);
+  --surface-hover: var(--ecc-hover);
+  --border: var(--ecc-border);
+  --border-light: var(--ecc-border-strong);
+  --text: var(--ecc-text);
+  --text2: var(--ecc-muted);
+  --text3: var(--ecc-subtle);
+  --accent: var(--ecc-accent);
+  --accent-glow: var(--ecc-accent-soft);
+  --accent-dim: var(--ecc-accent);
+  --green: var(--ecc-success);
+  --orange: var(--ecc-warning);
+  --red: var(--ecc-danger);
+  --radius: var(--ecc-radius);
+  --radius-sm: 6px;
+  --font: var(--ecc-font);
+  --mono: var(--ecc-mono);
+}
+
+body {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.header {
+  position: static;
+  min-height: 88px;
+  height: auto;
+  padding: 22px var(--ecc-page-gutter);
+  background: var(--bg);
+  border-bottom: 0;
+  backdrop-filter: none;
+}
+
+.brand h1 {
+  font-size: var(--ecc-title-size);
+  font-weight: 600;
+  letter-spacing: normal;
+}
+
+.header-right {
+  gap: 10px;
+}
+
+.search {
+  width: min(280px, 32vw);
+}
+
+.search input {
+  min-height: 36px;
+  font-size: 13px;
+  background: var(--bg2);
+}
+
+.lang-btn {
+  min-height: 36px;
+  padding: 7px 10px;
+  font-size: 12px;
+}
+
+.nav {
+  position: static;
+  padding: 0 var(--ecc-page-gutter);
+  background: var(--bg);
+  backdrop-filter: none;
+}
+
+.nav-it {
+  min-height: 42px;
+  padding: 10px 14px;
+  font-size: 13px;
+}
+
+.out {
+  max-width: 1480px;
+  padding: 24px var(--ecc-page-gutter) 40px;
+  min-height: calc(100dvh - var(--ecc-workbench-nav-height) - 190px);
+}
+
+.stats {
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.stat {
+  padding: 16px 12px;
+  text-align: left;
+  box-shadow: none;
+}
+
+.stat .num {
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.stat .lbl {
+  margin-top: 6px;
+  font-size: 12px;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.filters {
+  gap: 7px;
+  margin-bottom: 16px;
+}
+
+.filters button {
+  min-height: 30px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.grid,
+.cmd-grid,
+.rules-grid,
+.mcp-grid {
+  gap: 12px;
+}
+
+.card,
+.rule-cd,
+.mcp-cd {
+  padding: 16px;
+  box-shadow: none;
+}
+
+.card .top .il .nm,
+.rule-cd h3,
+.mcp-cd h3 {
+  font-size: 14px;
+}
+
+.card .desc {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.card .tags {
+  margin-top: 10px;
+  gap: 4px;
+}
+
+.card .tags .t,
+.card .top .bd {
+  font-size: 11px;
+}
+
+.cmd-it {
+  min-height: 60px;
+  padding: 12px;
+}
+
+.cmd-it .cn,
+.cmd-it .cd,
+.rule-cd .rf,
+.mcp-cd .st,
+.ht {
+  font-size: 12px;
+}
+
+.page {
+  padding: 0;
+}
+
+.page h2 {
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.page .sec p,
+.page .sec .tx {
+  font-size: 14px;
+  line-height: 1.75;
+}
+
+.footer {
+  font-size: 11px;
+}
+
+@media (max-width: 760px) {
+  .header {
+    flex-wrap: wrap;
+    gap: 16px;
+    padding: 22px var(--ecc-page-gutter) 18px;
+  }
+
+  .header-center {
+    display: none;
+  }
+
+  .header-right {
+    width: 100%;
+  }
+
+  .search {
+    flex: 1;
+    width: auto;
+  }
+
+  .nav-it {
+    padding: 10px;
+    font-size: 12px;
+  }
+
+  .out {
+    padding-top: 20px;
+  }
+
+  .stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .stat {
+    padding: 12px;
+  }
+
+  .stat .num {
+    font-size: 20px;
+  }
+
+  .grid,
+  .cmd-grid,
+  .mcp-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -13,7 +13,6 @@
 | Unified Memory | `/memory` | 初始化、保存、交接、按范围和工具检索、读取原文与关联、检查记忆库 | `scripts/lib/memory-vault.js` |
 | ECC2 终端 | `/terminal` | 运行原版 `ecc-tui dashboard`，键盘输入、调整尺寸、重连、分离和停止 | `ecc2/src/tui/` |
 | Codex 会话 | `/sessions` | 新建、继续、实时输出、审批、追问、排队、停止、附件、工作树、置顶、归档、目标和导出 | `scripts/lib/remote-dashboard/sessions.js` |
-| 独立 T3Code 会话 | 会话侧栏 | T3Code 在线时只读查看会话列表和消息 | `scripts/lib/remote-dashboard/t3-history.js` |
 
 Control Pane 使用配置指定的 ECC2 数据库和 ECC 状态库。Codex 远程会话以真实记录加入控制面板，原生 ECC 任务与状态继续读取各自的数据源。知识图谱操作和终端使用相同的服务器端 ECC2 程序及配置。
 

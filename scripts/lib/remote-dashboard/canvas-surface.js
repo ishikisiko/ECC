@@ -7,7 +7,6 @@ const { randomBytes } = require('node:crypto');
 const { createSessionStore } = require('../plan-canvas/sessions');
 const { createPlanCanvasServer } = require('../plan-canvas/server');
 const { escapeHtml } = require('../plan-canvas/markdown');
-const { TOKENS_CSS } = require('../plan-canvas/ui');
 const { jsonBody, send } = require('./http');
 const { fail } = require('./state');
 const { within } = require('./files');
@@ -199,7 +198,9 @@ function createCanvasSurface({ stateDir, projects, renderNav = () => '', config 
           const script = /(?:javascript|ecmascript)/.test(type);
           if ((html || script) && !artifact) {
             let source = output.toString('utf8').replace(rootAssets, '$1' + prefix + '$2');
-            source = translate(source);
+            source = translate(source)
+              .replaceAll('ecc-plan-canvas:theme', 'ecc-theme')
+              .replaceAll("else document.documentElement.removeAttribute('data-theme');", "else document.documentElement.setAttribute('data-theme', 'dark');");
             if (html) {
               source = source.replace(/(\/review\/artifact\/)([a-f0-9]{12})\//g, (_, base, key) => base + key + '/' + grantFor(key, context) + '/');
               source = injectShell(source, renderNav('review'), context.csrf);
@@ -261,8 +262,10 @@ function allowedRoute(local, method) {
 function injectShell(html, nav, csrf) {
   const meta = '<meta name="ecc-review-csrf" content="' + escapeHtml(csrf) + '">';
   const runtime = '<script src="/review/remote-client.js"></script>';
-  const style = '<style>body{box-sizing:border-box;padding-top:var(--ecc-workbench-nav-height,52px)}.ecc-review-navigation{position:fixed;top:0;left:0;right:0;z-index:1000;height:var(--ecc-workbench-nav-height,52px)}@media(max-width:720px){.layout{flex-direction:column}.layout .frame,.layout .stage{flex:1;min-height:45%;width:100%}.layout>.panel{width:100%;height:42%;min-height:230px;border-left:0;border-top:1px solid var(--border)}.bar{overflow-x:auto;flex-shrink:0}.bar .brand .file{max-width:120px}.bar .presence{display:none}}</style>';
-  return html.replace('<head>', '<head>' + meta + runtime + style).replace('<body>', '<body><div class="ecc-review-navigation">' + nav + '</div>');
+  const style = '<link rel="stylesheet" href="/workbench/review-style.css">';
+  return html.replace('<head>', '<head>' + meta + runtime)
+    .replace('</head>', style + '</head>')
+    .replace('<body>', '<body class="ecc-review ecc-review-detail"><div class="ecc-review-navigation">' + nav + '</div>');
 }
 
 function listPage(sessions, projects, nav, csrf) {
@@ -270,8 +273,7 @@ function listPage(sessions, projects, nav, csrf) {
     const project = projects.find(item => within(item.path, session.file));
     return '<article class="review-card"><div><span class="kind">' + (session.mode === 'ui' ? '界面编辑' : '计划审阅') + '</span><h2><a href="/review/canvas/' + session.key + '">' + escapeHtml(path.basename(session.file)) + '</a></h2><p>' + escapeHtml(project?.name || '') + ' · ' + escapeHtml(path.relative(project?.path || '/', session.file)) + '</p></div><div class="review-actions"><span>' + (session.status === 'ended' ? '已结束' : '审阅中') + '</span>' + (session.pending ? '<span>' + session.pending + ' 条待处理反馈</span>' : '') + (session.status === 'ended' ? '<button data-reopen="' + session.key + '" data-project="' + escapeHtml(project?.id || '') + '" data-path="' + escapeHtml(path.relative(project?.path || '/', session.file)) + '" data-mode="' + (session.mode || 'plan') + '">重新打开</button>' : '<a class="button" href="/review/canvas/' + session.key + '">继续审阅</a>') + '</div></article>';
   }).join('');
-  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="ecc-review-csrf" content="${escapeHtml(csrf)}"><title>计划与界面审阅 · ECC</title><style>${TOKENS_CSS}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px var(--font)}main{max-width:1160px;margin:auto;padding:32px 24px}h1{font-size:26px;margin:0 0 10px}p{color:var(--text2);line-height:1.7}a{color:var(--accent);text-decoration:none}.open-review{display:grid;grid-template-columns:1fr 2fr 1fr auto;gap:14px;margin:28px 0 36px;padding:22px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg2);align-items:end}label{display:grid;gap:9px;color:var(--text2);font-size:12px}input,select,button,.button{font:inherit;border:1px solid var(--border);border-radius:6px;padding:10px 12px;background:var(--bg3);color:var(--text)}button,.button{cursor:pointer;color:var(--text);background:var(--accent-dim)}.review-card{display:flex;justify-content:space-between;gap:20px;padding:20px 22px;margin:12px 0;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg2)}.review-card h2{margin:8px 0 0;font-size:17px}.review-card p{font:12px var(--mono);overflow-wrap:anywhere}.kind{font-size:11px;color:var(--pink)}.review-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.review-actions span{font-size:12px;color:var(--text2)}#review-error{color:var(--red);min-height:20px}@media(max-width:720px){main{padding:24px 16px}.open-review{grid-template-columns:1fr}.review-card{flex-direction:column}.review-actions{justify-content:flex-start}}</style><script src="/review/remote-client.js"></script></head><body>${nav}<main><h1>计划与界面审阅</h1><p>打开项目中的 Markdown 计划或 HTML 界面，批注内容、提交修改意见，并与执行任务的代理继续沟通。</p><form id="review-open" class="open-review"><label>项目<select name="projectId">${projects.map(project => '<option value="' + escapeHtml(project.id) + '">' + escapeHtml(project.name) + '</option>').join('')}</select></label><label>项目内文件路径<input name="path" placeholder="docs/feature.plan.md" required></label><label>打开方式<select name="mode"><option value="plan">计划审阅</option><option value="ui">界面编辑</option></select></label><button>打开文件</button></form><div class="review-actions"><button type="button" id="review-browse">浏览项目文件</button><span id="review-folder"></span></div><div id="review-files" class="review-actions"></div><p id="review-error" role="alert"></p><section>${rows || '<p>还没有审阅记录。选择项目文件后即可开始。</p>'}</section></main></body></html>`;
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="ecc-review-csrf" content="${escapeHtml(csrf)}"><title>计划与界面审阅 · ECC</title><link rel="stylesheet" href="/workbench/review-style.css"><script src="/review/remote-client.js"></script></head><body class="ecc-review ecc-review-list">${nav}<main><h1>计划与界面审阅</h1><p>打开项目中的 Markdown 计划或 HTML 界面，批注内容、提交修改意见，并与执行任务的代理继续沟通。</p><form id="review-open" class="open-review"><label>项目<select name="projectId">${projects.map(project => '<option value="' + escapeHtml(project.id) + '">' + escapeHtml(project.name) + '</option>').join('')}</select></label><label>项目内文件路径<input name="path" placeholder="docs/feature.plan.md" required></label><label>打开方式<select name="mode"><option value="plan">计划审阅</option><option value="ui">界面编辑</option></select></label><button>打开文件</button></form><div class="review-actions"><button type="button" id="review-browse">浏览项目文件</button><span id="review-folder"></span></div><div id="review-files" class="review-actions"></div><p id="review-error" role="alert"></p><section>${rows || '<p>还没有审阅记录。选择项目文件后即可开始。</p>'}</section></main></body></html>`;
 }
 
 function remoteClient() {

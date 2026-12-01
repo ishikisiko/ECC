@@ -13,7 +13,7 @@
     <div class="workspace" id="workspace">
       <aside class="sidebar" id="sidebar" aria-label="会话导航">
         <div class="brand">
-          <a href="/sessions" aria-label="ECC 会话首页"><img class="ecc-emblem" src="/workbench/ecc-icon.svg" alt="" /><span class="brand-text">ECC <small>会话</small></span></a>
+          <a href="/sessions" aria-label="ECC 会话首页"><span class="brand-text">项目与会话</span></a>
           <button type="button" class="icon mobile-only" id="close-sidebar" aria-label="关闭会话列表">×</button>
         </div>
         <button type="button" class="primary" id="new-thread"><span aria-hidden="true">＋</span> 新建会话</button>
@@ -26,8 +26,7 @@
         <label class="check"><input id="show-archived" type="checkbox" />显示已归档会话</label>
         <div class="list-heading"><span>ECC 会话</span><span id="thread-count" aria-label="会话数量">0</span></div>
         <nav id="thread-list" class="thread-list" aria-label="会话列表"></nav>
-        <button type="button" id="t3-history-entry" class="external-sessions" hidden aria-haspopup="dialog">T3Code 会话<span>只读查看</span></button>
-        <div class="sidebar-footer"><button type="button" id="refresh-threads">刷新列表</button><button type="button" id="theme-toggle">切换为浅色</button><button type="button" id="logout">退出登录</button></div>
+        <div class="sidebar-footer"><button type="button" id="refresh-threads">刷新列表</button><button type="button" id="logout">退出登录</button></div>
       </aside>
       <main class="main">
         <header class="topbar">
@@ -169,17 +168,6 @@
         <button type="button" class="icon" id="close-file" aria-label="关闭文件">×</button>
       </div>
       <pre id="file-content"></pre>
-    </dialog>
-    <dialog id="t3-history-dialog" aria-labelledby="t3-history-title">
-      <div class="dialog-heading">
-        <div><h2 id="t3-history-title">T3Code 会话</h2><p class="muted">只读查看</p></div>
-        <button type="button" class="icon" id="close-t3-history" aria-label="关闭 T3Code 会话">×</button>
-      </div>
-      <p id="t3-history-status" class="muted" role="status" hidden></p>
-      <div class="history-layout">
-        <nav class="history-sidebar" aria-label="T3Code 会话列表"><div id="t3-history-list"></div><button type="button" id="t3-history-more" hidden>加载更多会话</button></nav>
-        <section class="history-content" aria-label="T3Code 会话记录"><h3 id="t3-history-thread-title">选择会话查看记录</h3><p id="t3-history-project" class="muted"></p><button type="button" id="t3-history-older" hidden>加载更早消息</button><div id="t3-history-messages"></div></section>
-      </div>
     </dialog>
     <script type="module" src="/sessions/app.js"></script>
   </body>

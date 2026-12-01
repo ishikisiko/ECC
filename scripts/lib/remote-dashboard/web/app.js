@@ -1,6 +1,5 @@
 import { action, el, printable, renderTimeline } from './render.js';
 import { renderApprovals } from './approvals.js';
-import { setupT3History } from './t3-history.js';
 
 const $ = id => document.getElementById(id);
 const conversationPath = location.pathname === '/classic-sessions' ? '/classic-sessions' : '/sessions';
@@ -536,12 +535,6 @@ function showSidebar(show) {
 function syncBackdrop() {
   $('pane-backdrop').hidden = !($('workspace').classList.contains('show-sidebar') || !$('inspector').hidden);
 }
-function setTheme(theme) {
-  document.documentElement.dataset.theme = theme;
-  $('theme-toggle').textContent = theme === 'light' ? '切换为深色' : '切换为浅色';
-  try { localStorage.setItem('ecc-theme', theme); } catch {}
-}
-
 async function saveSettings() {
   if (!state.selected) return;
   const result = await api(threadPath('/settings'), { model: $('model').value || undefined, effort: $('effort').value || undefined, mode: $('mode').value, sandbox: $('sandbox').value });
@@ -640,7 +633,6 @@ function setupEvents() {
   $('open-sidebar').addEventListener('click', () => showSidebar(true));
   $('close-sidebar').addEventListener('click', () => showSidebar(false));
   $('pane-backdrop').addEventListener('click', () => { showSidebar(false); showInspector(false); });
-  $('theme-toggle').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'));
   window.addEventListener('keydown', event => {
     if (document.querySelector('dialog[open]')) return;
     if (event.key === 'Escape') { showSidebar(false); showInspector(false); return; }
@@ -835,14 +827,12 @@ function setupEvents() {
     'hashchange',
     run(() => {
       const id = decodeURIComponent(location.hash.slice(1));
-      if (id && !id.startsWith('t3-history')) return selectThread(id);
+      if (id && state.threads.some(thread => thread.id === id)) return selectThread(id);
     })
   );
 }
 
 setupEvents();
-setupT3History();
-try { setTheme(localStorage.getItem('ecc-theme') === 'light' ? 'light' : 'dark'); } catch { setTheme('dark'); }
 bootstrap().catch(error => {
   connection('offline');
   notice(error.message);

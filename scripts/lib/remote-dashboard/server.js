@@ -13,7 +13,6 @@ const { createControlSurface } = require('./control-surface');
 const { createCanvasSurface } = require('./canvas-surface');
 const { createMemorySurface } = require('./memory-surface');
 const { createTerminalSurface } = require('./terminal-surface');
-const { createT3History } = require('./t3-history');
 const { headers, send, requestBase, enforceOrigin, jsonBody, createAuth, renderLogin } = require('./http');
 
 const webRoot = path.join(__dirname, 'web');
@@ -25,17 +24,20 @@ const pageFiles = new Map([
   ['/remote/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/remote/render.js', ['render.js', 'text/javascript; charset=utf-8']],
   ['/remote/approvals.js', ['approvals.js', 'text/javascript; charset=utf-8']],
-  ['/remote/t3-history.js', ['t3-history.js', 'text/javascript; charset=utf-8']],
   ['/remote/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/remote/responsive.css', ['responsive.css', 'text/css; charset=utf-8']],
+  ['/workbench/navigation.css', ['navigation.css', 'text/css; charset=utf-8']],
+  ['/workbench/appearance.js', ['appearance.js', 'text/javascript; charset=utf-8']],
+  ['/workbench/catalog-style.css', ['catalog-style.css', 'text/css; charset=utf-8']],
+  ['/workbench/control-style.css', ['control-style.css', 'text/css; charset=utf-8']],
+  ['/workbench/review-style.css', ['review-style.css', 'text/css; charset=utf-8']],
 ]);
 const webCsp = "default-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 const dashboardCsp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 const monotonic = () => Date.now();
 const catalogRoutes = new Set(['/catalog', '/api/data', '/api/activity']);
-const t3HistoryPath = '/api/remote/t3-history';
 
-function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, t3History: suppliedHistory, reportError = report } = {}) {
+function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, reportError = report } = {}) {
   const config = readConfig(rawConfig);
   const state = new RemoteState(config.stateDir);
   const auth = createAuth(config.key, state);
@@ -43,7 +45,6 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, t3Hi
   const renderNav = renderWorkbenchNav;
   const environment = { stateDir: config.stateDir, projects: config.projects, config, repoRoot, renderNav };
   const canvas = createCanvasSurface(environment);
-  const t3History = config.t3History && (suppliedHistory || createT3History({ ...config.t3History, reportError }));
   const engine = suppliedEngine || new CodexConnection({
     command: config.codexCommand,
     env: { ...process.env, ...canvas.agentEnvironment, CODEX_HOME: config.codexHome },
@@ -124,9 +125,6 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, t3Hi
       for (const [stream, owner] of workbenchStreams) if (owner === session.token) stream.end();
       return auth.logout(res, session, origin);
     }
-    if (req.method === 'GET' && pathname === '/workbench/navigation.css') {
-      return send(res, 200, fs.readFileSync(path.join(webRoot, 'navigation.css')), 'text/css; charset=utf-8');
-    }
     if (req.method === 'GET' && pathname === '/workbench/ecc-icon.svg') {
       return send(res, 200, fs.readFileSync(path.join(repoRoot, 'assets/ecc-icon.svg')), 'image/svg+xml; charset=utf-8');
     }
@@ -157,12 +155,6 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, t3Hi
       res.setHeader('Referrer-Policy', 'no-referrer');
       catalog.emit('request', req, res);
       return;
-    }
-    if (pathname === t3HistoryPath || pathname.startsWith(t3HistoryPath + '/')) {
-      if (req.method !== 'GET') throw fail(405, 'T3Code 历史仅供查看。');
-      const result = await readT3History(url);
-      if (!auth.check(req, origin, session)) throw fail(401, '请先登录。');
-      return send(res, 200, result);
     }
     if (pathname === '/api/remote/bootstrap' && req.method === 'GET') {
       return send(res, 200, await sessions.bootstrap(session.csrf));
@@ -207,17 +199,6 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, t3Hi
       clearInterval(timer);
       workbenchStreams.delete(res);
     });
-  }
-
-  async function readT3History(url) {
-    if (url.pathname === t3HistoryPath + '/status') {
-      return { available: Boolean(await t3History?.available()) };
-    }
-    const cursor = url.searchParams.get('cursor');
-    const id = url.pathname === t3HistoryPath ? null : t3ThreadId(url.pathname.slice(t3HistoryPath.length + 1));
-    const result = id === null ? await t3History?.list({ cursor }) : await t3History?.read(id, { cursor });
-    if (!result) throw fail(503, 'T3Code 会话暂时无法读取。');
-    return result;
   }
 
   function limit(session, pathname) {
@@ -348,16 +329,6 @@ function createRemoteDashboard({ config: rawConfig, engine: suppliedEngine, t3Hi
     },
     close, config,
   };
-}
-
-function t3ThreadId(segment) {
-  try {
-    const id = decodeURIComponent(segment);
-    if (id && id.length <= 512 && !/[\/\\\u0000-\u001f\u007f]/u.test(id)) return id;
-  } catch {
-    // The browser encodes imported T3Code IDs before adding them to the URL.
-  }
-  throw fail(404, '找不到该 T3Code 会话。');
 }
 
 function requestUrl(req, origin) {

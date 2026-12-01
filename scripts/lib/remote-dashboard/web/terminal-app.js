@@ -11,11 +11,24 @@
     cursorBlink: true, fontSize: innerWidth < 760 ? 11 : 13,
     fontFamily: 'ui-monospace, "Cascadia Code", "DejaVu Sans Mono", monospace',
     allowProposedApi: false, screenReaderMode: true, scrollback: 300, convertEol: false,
-    theme: { background: '#080a0e', foreground: '#dfe2e9', cursor: '#a7b9f5', selectionBackground: '#3d5ab866' },
   });
   const fit = new FitAddon.FitAddon();
   terminal.loadAddon(fit);
   terminal.open(document.getElementById('terminal'));
+  function updateAppearance() {
+    const style = getComputedStyle(document.documentElement);
+    const color = name => style.getPropertyValue('--ecc-' + name).trim();
+    terminal.options.theme = {
+      background: color('surface'), foreground: color('text'), cursor: color('accent'),
+      cursorAccent: color('surface'), selectionBackground: color('accent-soft'),
+      selectionForeground: color('text'),
+    };
+    terminal.options.fontFamily = color('mono');
+  }
+  updateAppearance();
+  new MutationObserver(updateAppearance).observe(document.documentElement, {
+    attributes: true, attributeFilter: ['data-theme'],
+  });
   const $ = id => document.getElementById(id);
   let current = { running: false, owned: false, occupied: false };
   let source;
