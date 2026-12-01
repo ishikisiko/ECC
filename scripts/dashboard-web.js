@@ -52,7 +52,8 @@ function parsePort(v) {
   if (isNaN(n) || n < 1 || n > 65535) { console.error('[ECC] Invalid port: ' + v + ' — using 3456'); return 3456; }
   return n;
 }
-const PORT = parsePort(process.argv[2] || process.env.ECC_DASHBOARD_PORT || '3456');
+const cliPort = require.main === module ? process.argv[2] : null;
+const PORT = parsePort(cliPort || process.env.ECC_DASHBOARD_PORT || '3456');
 const HOST = resolveDashboardHost();
 const ROOT = path.resolve(__dirname, '..');
 

@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <title>ECC 会话</title>
+    <link rel="stylesheet" href="/sessions/style.css" />
+    <link rel="stylesheet" href="/sessions/responsive.css" />
+  </head>
+  <body>
+    <div class="workspace" id="workspace">
+      <aside class="sidebar" id="sidebar" aria-label="会话导航">
+        <div class="brand">
+          <a href="/sessions" aria-label="ECC 会话首页">ECC<span>远程会话</span></a
+          ><button type="button" class="icon mobile-only" id="close-sidebar" aria-label="关闭会话列表">×</button>
+        </div>
+        <button type="button" class="primary" id="new-thread">＋ 新建会话</button>
+        <label class="field compact"
+          >项目<select id="project-filter" aria-label="筛选项目">
+            <option value="">全部项目</option>
+          </select></label
+        >
+        <input id="thread-search" type="search" placeholder="搜索会话" aria-label="搜索会话" />
+        <label class="check"><input id="show-archived" type="checkbox" />显示已归档会话</label>
+        <nav id="thread-list" class="thread-list" aria-label="会话列表"></nav>
+        <div class="sidebar-footer"><a href="/">ECC 技能目录 ↗</a><button type="button" id="refresh-threads">刷新列表</button><button type="button" id="logout">退出登录</button></div>
+      </aside>
+      <main class="main">
+        <header class="topbar">
+          <button type="button" class="icon mobile-only" id="open-sidebar" aria-label="打开会话列表">☰</button>
+          <div class="heading">
+            <h1 id="thread-title">远程会话</h1>
+            <p id="thread-project">选择会话或新建任务</p>
+          </div>
+          <span id="connection" class="connection" role="status">正在连接</span>
+          <button type="button" id="details-toggle" aria-controls="inspector" aria-expanded="false">会话详情</button>
+        </header>
+        <div id="notice" class="notice" role="alert" hidden></div>
+        <div id="empty-state" class="empty-state">
+          <h2>开始处理项目</h2>
+          <p>选择服务器上的项目，即可在这里查看进度、发送指令和处理审批。</p>
+          <button type="button" class="primary" id="empty-new-thread">新建会话</button>
+        </div>
+        <section class="conversation" id="conversation" aria-label="会话内容" hidden>
+          <div id="timeline-scroll" class="timeline-scroll">
+            <button type="button" id="older-history" hidden>加载更早的消息</button>
+            <div id="timeline" class="timeline" aria-live="off"></div>
+            <div id="working" class="working" role="status" hidden><span class="pulse"></span>Codex 正在处理任务</div>
+          </div>
+          <section id="approval-list" class="approval-list" aria-label="待处理请求" aria-live="polite"></section>
+          <section id="queue-section" class="queue-section" aria-label="待发送消息" hidden>
+            <div class="section-label">消息队列</div>
+            <div id="queue-list"></div>
+          </section>
+          <form id="composer" class="composer">
+            <div id="attachment-list" class="attachment-list"></div>
+            <div id="skill-selection" class="skill-selection" hidden></div>
+            <textarea id="message" rows="3" placeholder="输入任务或补充指令…" aria-label="消息内容"></textarea>
+            <div class="composer-toolbar">
+              <div class="composer-tools">
+                <label class="file-button" title="添加图片或文件">附件<input id="attachments" type="file" multiple aria-label="添加附件" /></label><button type="button" id="skills-toggle">技能</button
+                ><label class="sr-only" for="delivery">发送方式</label
+                ><select id="delivery">
+                  <option value="queue">完成当前任务后发送</option>
+                  <option value="steer">立即补充到当前任务</option>
+                </select>
+              </div>
+              <div class="composer-actions"><button type="button" class="danger" id="interrupt" hidden>停止任务</button><button type="submit" class="primary" id="send">发送</button></div>
+            </div>
+            <div class="composer-caption" id="composer-caption">Ctrl / ⌘ + Enter 发送</div>
+          </form>
+        </section>
+      </main>
+      <aside id="inspector" class="inspector" aria-label="会话详情" hidden>
+        <div class="inspector-heading">
+          <h2>会话详情</h2>
+          <button type="button" class="icon" id="close-inspector" aria-label="关闭会话详情">×</button>
+        </div>
+        <section>
+          <h3>运行设置</h3>
+          <label class="field">模型<select id="model" aria-label="模型"></select></label><label class="field">思考强度<select id="effort" aria-label="思考强度"></select></label
+          ><label class="field"
+            >模式<select id="mode">
+              <option value="default">执行任务</option>
+              <option value="plan">规划任务</option>
+            </select></label
+          ><label class="field"
+            >权限<select id="sandbox">
+              <option value="workspace-write">允许修改项目文件</option>
+              <option value="read-only">只读分析</option>
+            </select></label
+          >
+          <p class="muted" id="sandbox-label"></p>
+        </section>
+        <section>
+          <h3>会话操作</h3>
+          <div class="action-grid">
+            <button type="button" id="rename">重命名</button><button type="button" id="fork">从此会话分支</button><button type="button" id="archive">归档会话</button
+            ><button type="button" id="export">导出记录</button>
+          </div>
+        </section>
+        <section>
+          <h3>持续目标</h3>
+          <form id="goal-form">
+            <textarea id="goal-objective" rows="3" aria-label="持续目标" placeholder="需要持续推进的任务目标"></textarea>
+            <div id="goal-status" class="muted"></div>
+            <div class="inline-actions"><button type="submit">保存目标</button><button type="button" id="goal-pause">暂停目标</button><button type="button" id="goal-clear">清除目标</button></div>
+          </form>
+        </section>
+        <section>
+          <h3>改动内容</h3>
+          <pre id="diff" class="diff">当前没有改动记录。</pre>
+        </section>
+        <section>
+          <h3>项目文件</h3>
+          <div class="inline-actions"><button type="button" id="browse-files">浏览文件</button><button type="button" id="git-diff">查看会话改动</button></div>
+          <div id="file-browser"></div>
+        </section>
+      </aside>
+    </div>
+    <dialog id="new-dialog">
+      <form id="new-form">
+        <div class="dialog-heading">
+          <h2>新建会话</h2>
+          <button type="button" class="icon" id="cancel-new" aria-label="关闭新建会话">×</button>
+        </div>
+        <label class="field">项目<select id="new-project" required></select></label><label class="field">名称<input id="new-name" maxlength="160" placeholder="可留空，稍后命名" /></label
+        ><label class="field">模型<select id="new-model"></select></label><label class="field">思考强度<select id="new-effort"></select></label>
+        <div class="form-grid">
+          <label class="field"
+            >权限<select id="new-sandbox">
+              <option value="workspace-write">允许修改项目文件</option>
+              <option value="read-only">只读分析</option>
+            </select></label
+          ><label class="field"
+            >模式<select id="new-mode">
+              <option value="default">执行任务</option>
+              <option value="plan">规划任务</option>
+            </select></label
+          >
+        </div>
+        <div class="dialog-actions"><button type="submit" class="primary" id="create-thread">创建会话</button></div>
+      </form>
+    </dialog>
+    <dialog id="text-dialog">
+      <form id="text-form">
+        <div class="dialog-heading">
+          <h2 id="text-title"></h2>
+          <button type="button" class="icon" id="cancel-text" aria-label="关闭对话框">×</button>
+        </div>
+        <label class="field" id="text-label"><span id="text-prompt"></span><input id="text-value" maxlength="160" /></label>
+        <div class="dialog-actions"><button class="primary" type="submit">保存</button></div>
+      </form>
+    </dialog>
+    <dialog id="file-dialog">
+      <div class="dialog-heading">
+        <h2 id="file-title">文件内容</h2>
+        <button type="button" class="icon" id="close-file" aria-label="关闭文件">×</button>
+      </div>
+      <pre id="file-content"></pre>
+    </dialog>
+    <script type="module" src="/sessions/app.js"></script>
+  </body>
+</html>

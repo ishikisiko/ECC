@@ -156,6 +156,9 @@
     "scripts/release-approval-gate.js",
     "scripts/release-video-suite.js",
     "scripts/dashboard-web.js",
+    "scripts/remote-dashboard.js",
+    "scripts/remote-dashboard.service.example",
+    "docs/remote-dashboard.md",
     "scripts/skills-health.js",
     "scripts/hooks/",
     "scripts/install-apply.js",
@@ -571,7 +574,9 @@
     "build:opencode": "node scripts/build-opencode.js",
     "prepack": "npm run build:opencode",
     "dashboard": "python3 ./ecc_dashboard.py",
-    "dashboard:web": "node scripts/dashboard-web.js"
+    "dashboard:web": "node scripts/dashboard-web.js",
+    "dashboard:remote": "node scripts/remote-dashboard.js",
+    "test:remote-dashboard": "node --test tests/remote-dashboard/approvals.test.js tests/remote-dashboard/codex.test.js tests/scripts/remote-dashboard.test.js"
   },
   "dependencies": {
     "@iarna/toml": "2.2.5",

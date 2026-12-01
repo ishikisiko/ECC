@@ -1116,6 +1116,10 @@ python3 ./ecc_dashboard.py
 - Font customization (family and size)
 - Project logo in header and taskbar
 - Search and filter across all components
+### 远程 Codex 会话
+
+这个 fork 提供带登录的浏览器工作台。可以选择服务器上的项目，新建或继续会话，发送消息、查看实时输出、处理审批、上传附件和检查变更。原有 ECC 能力目录可从工作台打开。安装条件、访问密钥、systemd 和自有域名配置见[部署说明](docs/remote-dashboard.md)。
+
 </details>
 
 ## Key Concepts

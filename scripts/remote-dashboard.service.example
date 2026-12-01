@@ -1,0 +1,17 @@
+[Unit]
+Description=ECC remote Codex dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/code/ecc-remote
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env node %h/code/ecc-remote/scripts/remote-dashboard.js %h/.config/ecc-remote/config.json
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=30
+UMask=0077
+
+[Install]
+WantedBy=default.target
